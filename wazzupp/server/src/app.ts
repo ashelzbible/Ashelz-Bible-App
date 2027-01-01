@@ -41,6 +41,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(helmet, {
     contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'", ...(config.googleClientId ? ['https://accounts.google.com/gsi/client'] : [])], styleSrc: ["'self'", "'unsafe-inline'", ...(config.googleClientId ? ['https://accounts.google.com/gsi/style'] : [])], frameSrc: config.googleClientId ? ["'self'", 'https://accounts.google.com/gsi/'] : ["'none'"], imgSrc: ["'self'", 'data:', 'blob:', ...(config.jamendoClientId ? ['https://*.jamendo.com'] : []), ...(config.tenorApiKey ? ['https://media.tenor.com', 'https://c.tenor.com'] : [])], mediaSrc: ["'self'", 'blob:', ...(config.jamendoClientId ? ['https://*.jamendo.com'] : [])], connectSrc: ["'self'", 'ws:', 'wss:', ...(config.googleClientId ? ['https://accounts.google.com/gsi/'] : [])], objectSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"] } },
     crossOriginResourcePolicy: { policy: 'same-origin' },
+    // Google's sign-in button refuses to load without a referrer, and its popup has to be able to talk back to this page.
+    ...(config.googleClientId ? { referrerPolicy: { policy: 'strict-origin-when-cross-origin' as const }, crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' as const } } : {}),
   });
   await app.register(cors, { origin: config.corsOrigins.length ? config.corsOrigins : false, credentials: false });
   await app.register(multipart, { limits: { fileSize: 64 * 1024 ** 2 + 1, files: 1 } });

@@ -25,13 +25,14 @@ async function ctxFor(name, viewport = { width: 1440, height: 900 }) {
 }
 async function signUp(page, username, display) {
   await page.goto(BASE);
-  await page.getByRole('button', { name: 'Create an account' }).click();
-  await page.getByLabel('Your name').fill(display);
-  await page.getByLabel('Username', { exact: true }).fill(username);
-  await page.getByLabel('Email').fill(`${username}@example.test`);
-  await page.getByLabel('Password').fill(PW);
-  await page.getByRole('button', { name: 'Create account' }).click();
+  // The form signs people up by phone; the tests need verified accounts with known usernames, so those are made through the API.
+  const r = await fetch(`${BASE}/api/auth/register`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username, displayName: display, email: `${username}@example.test`, password: PW }) });
+  assert.equal(r.status, 201);
+  await page.getByRole('button', { name: 'Create an account' }).click(); await page.getByLabel('Country').waitFor(); await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await page.getByLabel('Phone number').fill(username); await page.getByLabel('Password').fill(PW);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByText('Verify your account').waitFor();
+  await page.getByRole('button', { name: 'Resend code' }).click();
   await page.getByRole('button', { name: 'use it' }).click(); // development outbox helper (disabled in production)
   await page.getByRole('button', { name: 'Verify', exact: true }).click();
   await page.locator('.app').waitFor();
@@ -150,7 +151,7 @@ describe('browser end to end', () => {
   it('keeps a second device in sync (read state, new messages)', async () => {
     const b2 = await ctxFor('b2');
     await b2.page.goto(BASE);
-    await b2.page.getByLabel('Email or username').fill('e2e_bob'); await b2.page.getByLabel('Password').fill(PW);
+    await b2.page.getByLabel('Phone number').fill('e2e_bob'); await b2.page.getByLabel('Password').fill(PW);
     await b2.page.getByRole('button', { name: 'Sign in' }).click();
     await b2.page.locator('.app').waitFor();
     await send(a.page, 'for both of bobs devices');
@@ -252,7 +253,7 @@ describe('browser end to end', () => {
   it('adds several songs at once in Settings → My music and they sync to a second device', async () => {
     const wav = Buffer.alloc(44 + 8000); wav.write('RIFF', 0); wav.writeUInt32LE(8036, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(8000, 28); wav.writeUInt16LE(1, 32); wav.writeUInt16LE(8, 34); wav.write('data', 36); wav.writeUInt32LE(8000, 40);
     const second = await ctxFor('a2');
-    await second.page.goto(BASE); await second.page.getByLabel('Email or username').fill('e2e_alice'); await second.page.getByLabel('Password').fill(PW); await second.page.getByRole('button', { name: 'Sign in' }).click();
+    await second.page.goto(BASE); await second.page.getByLabel('Phone number').fill('e2e_alice'); await second.page.getByLabel('Password').fill(PW); await second.page.getByRole('button', { name: 'Sign in' }).click();
     await second.page.locator('.app').waitFor(); await second.page.evaluate(() => { location.hash = '#/settings/music'; });
     await a.page.evaluate(() => { location.hash = '#/settings/music'; });
     await a.page.locator('input[type=file][multiple]').setInputFiles(['Adele - Easy.wav', 'Burna Boy - Last.wav', 'Solo.wav'].map((name) => ({ name, mimeType: 'audio/wav', buffer: wav })));
