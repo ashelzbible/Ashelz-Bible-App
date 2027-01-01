@@ -41,7 +41,7 @@ export const config = {
   eventRetentionDays: Number(env.EVENT_RETENTION_DAYS ?? 14),
   smtpUrl: env.SMTP_URL || '',
   mailFrom: env.MAIL_FROM ?? 'HuZiT <no-reply@wazzupp.local>',
-  vapid: { publicKey: env.VAPID_PUBLIC_KEY || '', privateKey: env.VAPID_PRIVATE_KEY || '', subject: env.VAPID_SUBJECT ?? 'mailto:admin@wazzupp.local' },
+  vapid: { publicKey: env.VAPID_PUBLIC_KEY || '', privateKey: env.VAPID_PRIVATE_KEY || '', subject: env.VAPID_SUBJECT ?? 'https://huzit.pesanamibia.com' },
   ice: {
     stun: (env.STUN_URLS ?? 'stun:stun.l.google.com:19302').split(',').map((s) => s.trim()).filter(Boolean),
     turn: (env.TURN_URLS ?? '').split(',').map((s) => s.trim()).filter(Boolean),

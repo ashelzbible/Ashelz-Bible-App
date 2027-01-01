@@ -1,14 +1,28 @@
 import webpush from 'web-push';
 import { config } from '../config.ts';
 import { q } from '../db/pool.ts';
+import { seal, unseal } from '../lib/crypto.ts';
 import { hub } from '../lib/hub.ts';
 import { inQuietHours, withDefaults } from '../lib/settings.ts';
 
 export type PushPayload = { title: string; body: string; tag: string; data: Record<string, unknown> };
 export type PushSender = (sub: { endpoint: string; keys: { p256dh: string; auth: string } }, payload: PushPayload) => Promise<void>;
 
-export const pushConfigured = !!(config.vapid.publicKey && config.vapid.privateKey);
+export let pushConfigured = !!(config.vapid.publicKey && config.vapid.privateKey);
 if (pushConfigured) webpush.setVapidDetails(config.vapid.subject, config.vapid.publicKey, config.vapid.privateKey);
+
+/** Without VAPID keys in the environment, create a pair once and keep it in the database (private key encrypted). */
+export async function initPush(): Promise<void> {
+  if (config.vapid.publicKey && config.vapid.privateKey) return;
+  const made = webpush.generateVAPIDKeys();
+  // "do nothing" keeps the first pair: replacing it would silently break every existing subscription.
+  await q(`insert into app_secrets(name, value) values ('vapid', $1) on conflict (name) do nothing`, [seal(JSON.stringify(made))]);
+  const keys = JSON.parse(unseal((await q(`select value from app_secrets where name = 'vapid'`)).rows[0].value));
+  webpush.setVapidDetails(config.vapid.subject, keys.publicKey, keys.privateKey);
+  config.vapid.publicKey = keys.publicKey;
+  config.vapid.privateKey = keys.privateKey;
+  pushConfigured = true;
+}
 
 let sender: PushSender = async (sub, payload) => {
   if (!pushConfigured) throw new Error('web push not configured');

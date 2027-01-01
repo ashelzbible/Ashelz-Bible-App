@@ -8,9 +8,11 @@ import { hub } from './lib/hub.ts';
 import { useRedisRateLimit } from './lib/ratelimit.ts';
 import { attachWebSocket } from './ws.ts';
 import { startWorker, stopWorker } from './modules/jobs.ts';
+import { initPush } from './modules/notify.ts';
 
 async function main() {
   await migrate();
+  await initPush();
   await hub.start(config.redisUrl);
   if (config.redisUrl) useRedisRateLimit(new Redis(config.redisUrl));
   setPublisher((events) => hub.send(events.map((e) => ({ userId: e.userId, msg: { t: 'event', id: e.id, type: e.type, payload: e.payload } }))));
