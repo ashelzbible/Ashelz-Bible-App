@@ -150,7 +150,7 @@ function PrivacyPage() {
         <Row title="Who can add me to groups" right={<Select label="Group invites" value={p.groupInvites} options={AUD} onChange={(v) => set('groupInvites', v)} />} />
         <Row title="Link previews" sub="Fetch a title and description for links you send" right={<Toggle checked={p.linkPreviews} label="Link previews" onChange={(v) => set('linkPreviews', v)} />} />
       </Section>
-      <Section title="Discovery"><Row title="Let people find me by email or phone" sub="Off by default. When off, nobody can learn whether your email or phone is registered" right={<Toggle checked={p.discoverable} label="Discoverable" onChange={(v) => set('discoverable', v)} />} /></Section>
+      <Section title="Discovery"><Row title="Let people find me by email or phone" sub="People who already have your full number or email can find you here. When off, nobody can learn whether it is registered" right={<Toggle checked={p.discoverable} label="Discoverable" onChange={(v) => set('discoverable', v)} />} /></Section>
     </div></Page>
   );
 }

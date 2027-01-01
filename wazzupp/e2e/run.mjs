@@ -313,6 +313,9 @@ describe('browser end to end', () => {
     await hold(mic, 150); await p.getByText('Hold to record').waitFor();
     { const [x, y] = await mid(mic); await touch('touchStart', x, y); await p.locator('.hold-box').waitFor(); await p.waitForTimeout(700); await shot('t6'); for (let i = 1; i <= 7; i++) await touch('touchMove', x - i * 20, y); await p.locator('.hold-box').waitFor({ state: 'detached' }); await touch('touchEnd'); assert.equal(await voices(), before); }
     { const [x, y] = await mid(mic); await touch('touchStart', x, y); await p.waitForTimeout(1600); await touch('touchEnd'); await p.waitForFunction((n) => document.querySelectorAll('.voice').length > n, before, { timeout: 8000 }); }
+    { // slide up to lock: letting go keeps recording, hands-free, until it is stopped and sent
+      const n = await voices(); const [x, y] = await mid(mic); await touch('touchStart', x, y); await p.locator('.hold-box').waitFor(); await p.waitForTimeout(600); for (let i = 1; i <= 6; i++) await touch('touchMove', x, y - i * 20); await touch('touchEnd');
+      await p.getByLabel('Stop recording').waitFor(); await p.waitForTimeout(600); await p.getByLabel('Stop recording').tap(); await p.getByLabel('Send voice message').tap(); await p.waitForFunction((k) => document.querySelectorAll('.voice').length > k, n, { timeout: 8000 }); }
     // Back from the chat goes to the list even after all those closed layers
     await p.goBack(); await p.locator('.bottom-nav').waitFor(); await p.waitForTimeout(300); await p.locator('.conv-row').first().waitFor();
     assert.deepEqual(errs, []); await ctx.close();

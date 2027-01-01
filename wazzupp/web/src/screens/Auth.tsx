@@ -109,6 +109,7 @@ export function AuthScreen() {
           <Field label="Your name"><input className="input" autoComplete="name" autoFocus value={f.displayName} onChange={set('displayName')} required /></Field>
           <Field label="Country"><select className="select" value={f.country} onChange={set('country')}>{COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>
           <Field label="Phone number"><input className="input" type="tel" autoComplete="tel-national" value={f.phone} onChange={set('phone')} placeholder="081 234 5678" required /></Field>
+          <p className="help">People who have your number can find you on HuZiT. You can turn this off in Settings, Privacy.</p>
           <Field label="Password"><input className="input" type="password" autoComplete="new-password" value={f.password} onChange={set('password')} placeholder="Choose a password" required /></Field>
         </>}
         {mode === 'forgot' && <Field label="Email"><input className="input" type="email" autoFocus autoComplete="email" value={f.email} onChange={set('email')} required /></Field>}
