@@ -77,7 +77,7 @@ function Welcome({ text }: { text?: string }) {
   void keep;
   return (
     <div className="welcome">
-      <div className="welcome-art" aria-hidden="true"><div className="laptop"><div className="laptop-screen"><Logo size={92} /></div><div className="laptop-base" /></div></div>
+      <div className="welcome-art" aria-hidden="true"><Logo size={170} /></div>
       <h2>HuZiT Web</h2>
       <p>{text ?? 'Send and receive messages from any browser, with your chats, calls and updates kept in sync across all your devices.'}</p>
       <hr />

@@ -1,5 +1,5 @@
 // HuZiT service worker: web push, notification routing, and an offline app shell.
-const SHELL = 'wz-shell-v1';
+const SHELL = 'wz-shell-v2';
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/icons/logo-192.png', '/manifest.webmanifest'])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== SHELL).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
