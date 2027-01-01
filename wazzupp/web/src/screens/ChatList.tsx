@@ -7,11 +7,12 @@ import { go, useLayout, useRoute } from '../lib/route.ts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { Icon } from '../ui/Icon.tsx';
 import { Empty, ListSkeleton } from '../ui/Misc.tsx';
-import { useMenu, type MenuItem } from '../ui/Overlay.tsx';
+import { Confirm, useMenu, type MenuItem } from '../ui/Overlay.tsx';
 import { PaneFrame } from './Frame.tsx';
-import { patchState, guard, markAllRead } from '../lib/actions.ts';
+import { useBackClose } from '../lib/backclose.ts';
+import { deleteChat, patchState, guard, markAllRead } from '../lib/actions.ts';
 import { Ticks } from './Bubble.tsx';
-import { NewChatDialog, NewGroupDialog, NewCommunityDialog, BroadcastDialog } from './Dialogs.tsx';
+import { MuteDialog, NewChatDialog, NewGroupDialog, NewCommunityDialog, BroadcastDialog } from './Dialogs.tsx';
 
 function lastPreview(c: Conv, meId: string, nameOf: (id: string) => string) {
   const m = c.lastMessage;
@@ -22,7 +23,7 @@ function lastPreview(c: Conv, meId: string, nameOf: (id: string) => string) {
   return { text: `${prefix}${p.text}`, icon: p.icon, draft: false };
 }
 
-export function ConvRow({ c, selected, onOpen, onMenu, query }: { c: Conv; selected: boolean; onOpen: () => void; onMenu: (e: React.MouseEvent | { clientX: number; clientY: number }, c: Conv) => void; query?: string }) {
+export function ConvRow({ c, selected, onOpen, onMenu, query, selecting, picked, onPick }: { selecting?: boolean; picked?: boolean; onPick?: () => void; c: Conv; selected: boolean; onOpen: () => void; onMenu: (e: React.MouseEvent | { clientX: number; clientY: number }, c: Conv) => void; query?: string }) {
   const meId = useStore((s) => s.me!.id);
   const members = useStore((s) => s.members[c.id]);
   const online = useStore((s) => (c.other ? !!s.online[c.other.id] : false));
@@ -34,7 +35,7 @@ export function ConvRow({ c, selected, onOpen, onMenu, query }: { c: Conv; selec
   const lm = c.lastMessage;
   const mine = lm && lm.senderId === meId && lm.kind !== 'system';
   const st = mine ? (lm!.status === 'sending' || lm!.status === 'queued' || lm!.status === 'failed' ? lm!.status : status && lm!.seq <= status.read ? 'read' : status && lm!.seq <= status.delivered ? 'delivered' : 'sent') : null;
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined); const held = useRef(0);
   const hasUnread = c.unread > 0 || c.markedUnread;
   const hl = (t: string) => {
     if (!query) return t; const i = t.toLowerCase().indexOf(query.toLowerCase()); if (i < 0) return t;
@@ -42,9 +43,10 @@ export function ConvRow({ c, selected, onOpen, onMenu, query }: { c: Conv; selec
   };
   return (
     <li>
-      <button className={`conv-row ${selected ? 'sel' : ''}`} onClick={onOpen} onContextMenu={(e) => { e.preventDefault(); onMenu(e, c); }}
-        onTouchStart={(e) => { const t = e.touches[0]; timer.current = setTimeout(() => onMenu({ clientX: t.clientX, clientY: t.clientY }, c), 520); }} onTouchEnd={() => clearTimeout(timer.current)} onTouchMove={() => clearTimeout(timer.current)}>
+      <button className={`conv-row ${selected && !selecting ? 'sel' : ''} ${picked ? 'picked' : ''}`} aria-pressed={selecting ? !!picked : undefined} onClick={() => { if (Date.now() - held.current < 700) return; if (selecting) onPick?.(); else onOpen(); }} onContextMenu={(e) => { e.preventDefault(); onMenu(e, c); }}
+        onTouchStart={(e) => { const t = e.touches[0]; held.current = 0; if (selecting) return; timer.current = setTimeout(() => { held.current = Date.now(); navigator.vibrate?.(12); onMenu({ clientX: t.clientX, clientY: t.clientY }, c); }, 480); }} onTouchEnd={() => clearTimeout(timer.current)} onTouchMove={() => clearTimeout(timer.current)}>
         <Avatar id={c.other?.id ?? c.id} name={title} mediaId={c.kind === 'direct' ? c.other?.avatarMediaId : c.avatarMediaId} size={52} group={c.kind !== 'direct'} online={online} />
+        {picked ? <span className="pick-tick"><Icon name="check" size={14} stroke={3.2} /></span> : null}
         <span className="conv-main">
           <span className="conv-line">
             <span className={`conv-name truncate ${hasUnread ? 'strong' : ''}`}>{hl(title)}{c.kind === 'channel' ? <Icon name="megaphone" size={14} className="inl" /> : null}</span>
@@ -72,19 +74,49 @@ export function ConvRow({ c, selected, onOpen, onMenu, query }: { c: Conv; selec
 
 export function ConvContextMenu() {
   const m = useMenu();
-  const folders = useStore((s) => s.folders);
+  const folders = useStore((s) => s.folders); const [mute, setMute] = useState<string[] | null>(null); const [del, setDel] = useState<Conv | null>(null);
   const open = (e: any, c: Conv) => {
     const items: MenuItem[] = [
       { label: c.pinned ? 'Unpin chat' : 'Pin chat', icon: c.pinned ? 'unpin' : 'pin', onClick: () => guard(patchState(c.id, { pinned: !c.pinned })) },
-      { label: c.muted ? 'Unmute notifications' : 'Mute notifications', icon: c.muted ? 'bell' : 'bell-off', onClick: () => guard(patchState(c.id, { mutedUntil: c.muted ? null : 'forever' })) },
+      { label: c.muted ? 'Unmute notifications' : 'Mute notifications', icon: c.muted ? 'bell' : 'bell-off', onClick: () => (c.muted ? void guard(patchState(c.id, { mutedUntil: null })) : setMute([c.id])) },
       { label: c.archived ? 'Unarchive' : 'Archive', icon: 'archive', onClick: () => guard(patchState(c.id, { archived: !c.archived })) },
       { label: c.markedUnread || c.unread ? 'Mark as read' : 'Mark as unread', icon: 'eye', onClick: () => guard(patchState(c.id, { markedUnread: !(c.markedUnread || c.unread > 0) })) },
       { label: c.favorite ? 'Remove from favorites' : 'Add to favorites', icon: 'star', onClick: () => guard(patchState(c.id, { favorite: !c.favorite })) },
       ...folders.map((f): MenuItem => ({ label: c.folder === f.name ? `Remove from ${f.name}` : `Move to ${f.name}`, icon: 'folder', onClick: () => guard(patchState(c.id, { folder: c.folder === f.name ? null : f.name })) })),
+      { label: 'Delete chat', icon: 'trash', danger: true, hidden: c.kind !== 'direct', onClick: () => setDel(c) },
     ];
     m.open(items, e);
   };
-  return { open, node: m.node };
+  return { open, node: <>{m.node}{mute ? <MuteDialog ids={mute} onClose={() => setMute(null)} /> : null}{del ? <DeleteChats list={[del]} onClose={() => setDel(null)} /> : null}</> };
+}
+
+function DeleteChats({ list, onClose, onDone }: { list: Conv[]; onClose: () => void; onDone?: () => void }) {
+  return <Confirm title={list.length > 1 ? `Delete ${list.length} chats?` : `Delete chat with ${convTitle(list[0])}?`} text="The chat is removed from your list. It comes back if they message you again." confirm="Delete" danger onClose={onClose}
+    onConfirm={async () => { await guard(Promise.all(list.map((c) => deleteChat(c.id)))); onDone?.(); onClose(); }} />;
+}
+
+/** The bar that replaces the header while chats are selected on a phone. */
+function SelectionBar({ list, onEnd, onAll }: { list: Conv[]; onEnd: () => void; onAll: () => void }) {
+  const menu = useMenu(); const [mute, setMute] = useState(false); const [del, setDel] = useState(false);
+  const each = (body: Record<string, unknown>) => { void guard(Promise.all(list.map((c) => patchState(c.id, body)))); onEnd(); };
+  const all = (k: 'pinned' | 'archived' | 'muted' | 'favorite') => list.every((c) => c[k]);
+  const unread = list.some((c) => c.unread > 0 || c.markedUnread);
+  return (
+    <div className="sel-bar" role="toolbar" aria-label="Selected chats">
+      <button className="icon-btn" onClick={onEnd} aria-label="Cancel selection"><Icon name="back" /></button><b className="grow sel-n">{list.length}</b>
+      <button className="icon-btn" onClick={() => each({ pinned: !all('pinned') })} aria-label={all('pinned') ? 'Unpin' : 'Pin'}><Icon name={all('pinned') ? 'unpin' : 'pin'} /></button>
+      {list.every((c) => c.kind === 'direct') ? <button className="icon-btn" onClick={() => setDel(true)} aria-label="Delete"><Icon name="trash" /></button> : null}
+      <button className="icon-btn" onClick={() => (all('muted') ? each({ mutedUntil: null }) : setMute(true))} aria-label={all('muted') ? 'Unmute' : 'Mute'}><Icon name={all('muted') ? 'bell' : 'bell-off'} /></button>
+      <button className="icon-btn" onClick={() => each({ archived: !all('archived') })} aria-label={all('archived') ? 'Unarchive' : 'Archive'}><Icon name="archive" /></button>
+      <button className="icon-btn" aria-label="More actions" onClick={(e) => menu.open([
+        { label: unread ? 'Mark as read' : 'Mark as unread', icon: 'eye', onClick: () => each({ markedUnread: !unread }) },
+        { label: 'Select all', icon: 'check', onClick: onAll },
+        { label: all('favorite') ? 'Remove from Favourites' : 'Add to Favourites', icon: 'heart', onClick: () => each({ favorite: !all('favorite') }) },
+        { label: list[0]?.kind === 'direct' ? 'View contact' : 'Group info', icon: 'info', hidden: list.length !== 1, onClick: () => { go(`chats/${list[0].id}/info`); onEnd(); } },
+      ], e)}><Icon name="more" /></button>
+      {menu.node}{mute ? <MuteDialog ids={list.map((c) => c.id)} onClose={() => { setMute(false); onEnd(); }} /> : null}{del ? <DeleteChats list={list} onClose={() => setDel(false)} onDone={onEnd} /> : null}
+    </div>
+  );
 }
 
 type Filter = 'all' | 'unread' | 'favorites' | 'groups' | `f:${string}`;
@@ -101,6 +133,9 @@ export function ChatList() {
   const [showArchived, setShowArchived] = useState(false);
   const [dlg, setDlg] = useState<null | 'chat' | 'group' | 'community' | 'broadcast'>(null);
   const [hits, setHits] = useState<Msg[] | null>(null);
+  const [sel, setSel] = useState<Set<string> | null>(null);
+  useBackClose(() => setSel(null), !!sel);
+  const pick = (id: string) => setSel((s) => { const n = new Set(s ?? []); if (n.has(id)) n.delete(id); else n.add(id); return n.size ? n : null; });
   const ctx = ConvContextMenu();
   const menu = useMenu();
   useEffect(() => { const h = () => setShowArchived((v) => !v); window.addEventListener('wz-archived', h); return () => window.removeEventListener('wz-archived', h); }, []);
@@ -154,7 +189,7 @@ export function ChatList() {
     <>
       {archivedCount > 0 && !showArchived && !q && filter === 'all' ? <button className="archived-row" onClick={() => setShowArchived(true)}><Icon name="archive" size={20} /><span>Archived</span><span className="muted">{archivedCount}</span></button> : null}
       {showArchived ? <button className="archived-row" onClick={() => setShowArchived(false)}><Icon name="back" size={20} /><span>Archived chats</span></button> : null}
-      {list.length ? <ul className="conv-list">{list.map((c) => <ConvRow key={c.id} c={c} selected={route.tab === 'chats' && route.id === c.id} onOpen={() => open(c.id)} onMenu={ctx.open} query={q.trim()} />)}</ul>
+      {list.length ? <ul className="conv-list">{list.map((c) => <ConvRow key={c.id} c={c} selected={route.tab === 'chats' && route.id === c.id} onOpen={() => open(c.id)} onMenu={layout === 'mobile' ? () => setSel((s) => new Set([...(s ?? []), c.id])) : ctx.open} selecting={!!sel} picked={!!sel?.has(c.id)} onPick={() => pick(c.id)} query={q.trim()} />)}</ul>
         : <Empty icon="chat" title={q ? 'No chats found' : filter !== 'all' ? 'Nothing here yet' : 'No conversations yet'} text={q ? 'Try another name.' : filter !== 'all' ? 'Chats matching this filter will appear here.' : 'Start a chat with a friend, or create a group.'} action={!q && filter === 'all' ? <button className="btn btn-primary" onClick={() => setDlg('chat')}><Icon name="chat-plus" size={18} />New chat</button> : undefined} />}
       {hits && hits.length ? <><h4 className="list-sub">Messages</h4><ul className="conv-list">{hits.map((m) => {
         const c = convs[m.conversationId]; if (!c) return null;
@@ -164,6 +199,7 @@ export function ChatList() {
   );
   return (
     <>
+      {sel ? <SelectionBar list={[...sel].map((id) => convs[id]).filter(Boolean)} onEnd={() => setSel(null)} onAll={() => setSel(new Set(list.map((c) => c.id)))} /> : null}
       <PaneFrame title={layout === 'mobile' ? 'HuZiT' : 'Chats'} plain brand search={search} actions={actions} filters={filters}>{body}</PaneFrame>
       {layout !== 'desktop' ? <button className="fab" onClick={() => setDlg('chat')} aria-label="New chat"><Icon name="chat-plus" size={24} /></button> : null}
       {ctx.node}{menu.node}

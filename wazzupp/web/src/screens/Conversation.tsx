@@ -6,14 +6,16 @@ import { back, go, useLayout, useWide } from '../lib/route.ts';
 import { getHash } from '../lib/nav.ts';
 import { getState, toast, useStore } from '../lib/store.ts';
 import type { Conv, Member, Msg } from '../lib/types.ts';
-import { discardLocal, guard, loadMessages, markRead, patchState, retryMessage, refreshConversation } from '../lib/actions.ts';
+import { useBackClose } from '../lib/backclose.ts';
+import { deleteChat, discardLocal, guard, loadMessages, markRead, patchState, retryMessage, refreshConversation } from '../lib/actions.ts';
 import { startCall } from '../lib/rtc.ts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Confirm, Dialog, useMenu } from '../ui/Overlay.tsx';
 import { Bubble } from './Bubble.tsx';
 import { Composer } from './Composer.tsx';
-import { ForwardDialog } from './Dialogs.tsx';
+import { ForwardDialog, MuteDialog, ReactionsDialog } from './Dialogs.tsx';
+import { EmojiTab } from './Emoji.tsx';
 import { InfoPanel } from './InfoPanel.tsx';
 import { MediaViewer } from './Viewer.tsx';
 import { useMedia } from '../lib/mediaCache.ts';
@@ -40,9 +42,11 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
   const members = useMembers(conv);
   const [reply, setReply] = useState<Msg | null>(null);
   const [editing, setEditing] = useState<Msg | null>(null);
-  const [fwd, setFwd] = useState<Msg | null>(null);
+  const [fwd, setFwd] = useState<Msg[] | null>(null);
+  const [sel, setSel] = useState<Set<string> | null>(null); const [bar, setBar] = useState<string | null>(null); // selected messages; the one being held
+  const [who, setWho] = useState<string | null>(null); const [pickFor, setPickFor] = useState<Msg | null>(null); const [muting, setMuting] = useState(false); const [ask, setAsk] = useState<null | 'clear' | 'delete'>(null);
   const [viewer, setViewer] = useState<Msg | null>(null);
-  const [confirmDel, setConfirmDel] = useState<Msg | null>(null);
+  const [confirmDel, setConfirmDel] = useState<Msg[] | null>(null);
   const [history, setHistory] = useState<Msg | null>(null);
   const [searching, setSearching] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
@@ -120,18 +124,20 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
     const items: Array<{ label: string; icon?: IconName; onClick?: () => void; danger?: boolean; hidden?: boolean; divider?: boolean }> = [
       { label: 'Reply', icon: 'reply', onClick: () => setReply(m) },
       { label: 'Copy', icon: 'copy', hidden: !m.body, onClick: () => navigator.clipboard?.writeText(m.body).then(() => toast('Copied')) },
-      { label: 'Forward', icon: 'forward', hidden: m.kind === 'poll', onClick: () => setFwd(m) },
+      { label: 'Forward', icon: 'forward', hidden: m.kind === 'poll', onClick: () => setFwd([m]) },
       { label: m.starred ? 'Remove star' : 'Star', icon: 'star', onClick: () => void guard(api.put(`/api/messages/${m.id}/star`, { starred: !m.starred })) },
       { label: m.pinned ? 'Unpin' : 'Pin', icon: 'pin', hidden: c?.kind !== 'direct' && !staff, onClick: () => void guard(api.put(`/api/messages/${m.id}/pin`, { pinned: !m.pinned })) },
       { label: 'Edit', icon: 'edit', hidden: !(mine && ['text', 'image', 'video', 'document'].includes(m.kind)) || Date.now() - +new Date(m.createdAt) > 15 * 60000, onClick: () => setEditing(m) },
       { label: 'Edit history', icon: 'clock', hidden: !m.editedAt, onClick: () => setHistory(m) },
+      { label: 'Select messages', icon: 'check', onClick: () => setSel(new Set([m.id])) },
       { label: 'Report', icon: 'flag', hidden: mine, onClick: () => setReportMsg(m) },
       { divider: true, label: '' },
-      { label: 'Delete', icon: 'trash', danger: true, onClick: () => setConfirmDel(m) },
+      { label: 'Delete', icon: 'trash', danger: true, onClick: () => setConfirmDel([m]) },
     ];
+    if (layout === 'mobile') { setSel(new Set([m.id])); setBar(m.id); return; } // phones select the message and show the action bar
     const mineReact = m.reactions?.find((r) => r.userId === me.id)?.emoji;
-    (menu.open as any)(items, e, (close: () => void) => <div className="react-bar">{QUICK_REACTIONS.map((em) => <button key={em} className={mineReact === em ? 'on' : ''} onClick={() => { close(); react(m, em); }} aria-label={`React ${em}`}>{em}</button>)}</div>);
-  }, [id, me.id, react]);  
+    (menu.open as any)(items, e, (close: () => void) => <div className="react-bar">{QUICK_REACTIONS.map((em) => <button key={em} className={mineReact === em ? 'on' : ''} onClick={() => { close(); react(m, em); }} aria-label={`React ${em}`}>{em}</button>)}<button onClick={() => { close(); setPickFor(m); }} aria-label="More reactions"><Icon name="plus" size={20} /></button></div>);
+  }, [id, me.id, react, layout]);  
 
   const openMedia = useCallback((m: Msg) => setViewer(m), []);
   const retry = useCallback((m: Msg) => retryMessage(id, m.clientMsgId), [id]);
@@ -154,6 +160,16 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
     return out;
   }, [list, unreadFrom, unreadN, me.id]);
 
+  const days = useMemo(() => {
+    const out: Array<{ key: string; label?: string; rows: typeof rows }> = [];
+    for (const r of rows) { if (r.type === 'day') out.push({ key: r.key, label: r.label, rows: [] }); else { if (!out.length) out.push({ key: 'start', rows: [] }); out[out.length - 1].rows.push(r); } }
+    return out;
+  }, [rows]);
+  const endSel = useCallback(() => { setSel(null); setBar(null); }, []);
+  const toggle = useCallback((m: Msg) => { if (m.local) return; setBar(null); setSel((s) => { const n = new Set(s ?? []); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); return n.size ? n : null; }); }, []);
+  const showWho = useCallback((m: Msg) => setWho(m.id), []);
+  useBackClose(endSel, !!sel);
+
   if (!conv) return <div className="conv-empty"><div className="spinner" /></div>;
   const title = convTitle(conv);
   const isGroup = conv.kind !== 'direct';
@@ -172,7 +188,28 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
   const pinned = list.filter((m) => m.pinned && !m.deleted);
   const memberOf = (uid: string | null) => members?.find((m) => m.id === uid);
 
-  const header = searching ? <SearchBar convId={id} onClose={() => setSearching(false)} onPick={(seq) => void jump(seq)} /> : (
+  const picked = sel ? list.filter((m) => sel.has(m.id)) : []; const one = picked.length === 1 ? picked[0] : null;
+  const staffHere = isGroup && (conv.role === 'owner' || conv.role === 'admin');
+  const whoMsg = who ? list.find((m) => m.id === who) : undefined;
+  const then = (fn: () => void) => () => { fn(); endSel(); };
+  const selBar = sel ? (
+    <header className="conv-head sel-head" role="toolbar" aria-label="Selected messages">
+      <button className="icon-btn on-head" onClick={endSel} aria-label="Cancel selection"><Icon name="back" /></button><b className="grow sel-n">{picked.length}</b>
+      {one && canPost && !one.deleted ? <button className="icon-btn on-head" onClick={then(() => setReply(one))} aria-label="Reply"><Icon name="reply" /></button> : null}
+      {picked.every((m) => !m.deleted) ? <button className="icon-btn on-head" onClick={then(() => { const on = !picked.every((m) => m.starred); void guard(Promise.all(picked.map((m) => api.put(`/api/messages/${m.id}/star`, { starred: on })))); })} aria-label={picked.every((m) => m.starred) ? 'Remove star' : 'Star'}><Icon name="star" fill={picked.every((m) => m.starred)} /></button> : null}
+      <button className="icon-btn on-head" onClick={() => setConfirmDel(picked)} aria-label="Delete"><Icon name="trash" /></button>
+      {picked.every((m) => !m.deleted && m.kind !== 'poll') ? <button className="icon-btn on-head" onClick={() => setFwd(picked)} aria-label="Forward"><Icon name="forward" /></button> : null}
+      <button className="icon-btn on-head" aria-label="More actions" onClick={(e) => headMenu.open([
+        { label: 'Copy', icon: 'copy', hidden: !picked.some((m) => m.body), onClick: then(() => void navigator.clipboard?.writeText(picked.filter((m) => m.body).map((m) => (picked.length > 1 ? `[${clock(m.createdAt)}] ${nameOf(m.senderId ?? '')}: ${m.body}` : m.body)).join('\n')).then(() => toast(picked.length > 1 ? `${picked.length} messages copied` : 'Message copied'))) },
+        { label: 'Edit', icon: 'edit', hidden: !one || one.deleted || one.senderId !== me.id || !['text', 'image', 'video', 'document'].includes(one.kind) || Date.now() - +new Date(one.createdAt) > 15 * 60000, onClick: then(() => setEditing(one)) },
+        { label: one?.pinned ? 'Unpin' : 'Pin', icon: 'pin', hidden: !one || one.deleted || (isGroup && !staffHere), onClick: then(() => void guard(api.put(`/api/messages/${one!.id}/pin`, { pinned: !one!.pinned }))) },
+        { label: 'Edit history', icon: 'clock', hidden: !one?.editedAt, onClick: then(() => setHistory(one)) },
+        { label: 'Report', icon: 'flag', hidden: !one || one.senderId === me.id, onClick: then(() => setReportMsg(one)) },
+      ], e)}><Icon name="more" /></button>
+    </header>) : null;
+  const barMsg = sel && bar && one?.id === bar && !one.deleted ? one : null;
+
+  const header = selBar ? selBar : searching ? <SearchBar convId={id} onClose={() => setSearching(false)} onPick={(seq) => void jump(seq)} /> : (
     <header className="conv-head">
       {layout !== 'desktop' ? <button className="icon-btn on-head" onClick={() => back()} aria-label="Back"><Icon name="back" /></button> : null}
       <button className="head-id" onClick={() => (layout === 'desktop' ? setShowInfo((v) => { localStorage.setItem('wz.info', v ? '0' : '1'); return !v; }) : go(`chats/${id}/info`))} aria-label="Conversation info">
@@ -187,9 +224,10 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
           { label: 'Search', icon: 'search', hidden: layout !== 'mobile', onClick: () => setSearching(true) },
           { label: 'Contact info', icon: 'info', onClick: () => (layout === 'desktop' ? setShowInfo(true) : go(`chats/${id}/info`)) },
           { label: 'Select chat media', icon: 'image', onClick: () => go(`chats/${id}/info`) },
-          { label: conv.muted ? 'Unmute' : 'Mute notifications', icon: conv.muted ? 'bell' : 'bell-off', onClick: () => guard(patchState(id, { mutedUntil: conv.muted ? null : 'forever' })) },
+          { label: conv.muted ? 'Unmute' : 'Mute notifications', icon: conv.muted ? 'bell' : 'bell-off', onClick: () => (conv.muted ? void guard(patchState(id, { mutedUntil: null })) : setMuting(true)) },
           { label: conv.archived ? 'Unarchive' : 'Archive chat', icon: 'archive', onClick: () => guard(patchState(id, { archived: !conv.archived })) },
-          { label: 'Clear chat', icon: 'trash', onClick: () => void guard(api.post(`/api/conversations/${id}/clear`)) },
+          { label: 'Clear chat', icon: 'trash', onClick: () => setAsk('clear') },
+          { label: 'Delete chat', icon: 'trash', hidden: conv.kind !== 'direct', onClick: () => setAsk('delete') },
           { label: 'Close chat', icon: 'x', onClick: () => go('chats') },
         ], e)}><Icon name="more" /></button>
       </div>
@@ -207,14 +245,15 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
           {!thread?.loaded ? <div className="thread-loading"><div className="spinner" /></div> : null}
           {thread?.loaded && !list.length ? <div className="thread-empty"><Icon name="lock" size={16} /><span>{isGroup ? 'Say hello to the group' : `No messages yet. Say hello to ${title}`}</span></div> : null}
           {thread?.loaded && !thread.hasMore && list.length ? <div className="enc-note"><Icon name="shield" size={14} />Messages are protected in transit (TLS) and stored with access controls. End-to-end encryption is not enabled yet.</div> : null}
-          {rows.map((r) => r.type === 'day' ? <div className="day-sep" key={r.key}><span>{r.label}</span></div>
-            : r.type === 'unread' ? <div className="unread-sep" key={r.key}><span>{r.label}</span></div>
+          {days.map((d) => <div className="day-group" key={d.key}>{d.label ? <div className="day-sep"><span>{d.label}</span></div> : null}{d.rows.map((r) => r.type === 'unread' ? <div className="unread-sep" key={r.key}><span>{r.label}</span></div>
             : <Bubble key={r.key} m={r.m!} mine={r.m!.senderId === me.id} showSender={isGroup && conv.kind !== 'channel' && !!r.first && r.m!.senderId !== me.id} senderName={memberOf(r.m!.senderId)?.displayName ?? 'Someone'} senderId={r.m!.senderId ?? undefined}
                 senderAvatar={memberOf(r.m!.senderId)?.avatarMediaId} first={!!r.first} last={!!r.last} status={statusOf(r.m!)} meId={me.id} onMenu={openMenu} onReact={react} onReplyJump={jumpTo} onOpenMedia={openMedia} onRetry={retry} onSwipeReply={swipe}
-                highlight={highlight === r.m!.id} nameOf={nameOf} isGroup={isGroup && conv.kind !== 'channel'} />)}
+                highlight={highlight === r.m!.id} nameOf={nameOf} isGroup={isGroup && conv.kind !== 'channel'}
+                selecting={!!sel} selected={!!sel?.has(r.m!.id)} onToggle={toggle} onReactions={showWho} />)}</div>)}
           {typingUsers.length ? <div className="typing-bubble" aria-hidden="true"><i /><i /><i /></div> : null}
         </div>
         {!atBottom ? <button className="to-bottom" onClick={() => { const el = scroller.current!; el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); if (thread?.hasMore && list[list.length - 1]?.seq < conv.lastSeq) void loadMessages(id); }} aria-label="Scroll to latest">{conv.unread ? <span className="badge">{conv.unread}</span> : null}<Icon name="down" size={22} /></button> : null}
+        {barMsg ? <ReactPill anchor={barMsg.id} mine={barMsg.reactions?.find((r) => r.userId === me.id)?.emoji} onPick={(e) => { react(barMsg, e); endSel(); }} onMore={() => { setPickFor(barMsg); endSel(); }} /> : null}
         {dropping ? <div className="drop-overlay"><Icon name="download" size={38} /><b>Drop files to send</b></div> : null}
         {!canPost ? <div className="locked-bar"><Icon name="lock" size={16} />Only admins can send messages here</div>
           : blocked ? <div className="locked-bar">You blocked this contact. <button className="link" onClick={() => void guard(api.del(`/api/blocks/${conv.other!.id}`).then(() => refreshConversation(id)))}>Unblock</button> to send messages.</div>
@@ -224,20 +263,25 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
       {showInfo ? <InfoPanel conv={conv} members={members} onClose={() => { if (infoRoute) back(); else { setShowInfo(false); localStorage.setItem('wz.info', '0'); } }} embedded={layout === 'desktop' && !infoRoute} /> : null}
       {menu.node}
       {headMenu.node}
-      {fwd ? <ForwardDialog msg={fwd} onClose={() => setFwd(null)} /> : null}
+      {fwd ? <ForwardDialog msgs={fwd} onClose={() => { setFwd(null); endSel(); }} /> : null}
+      {muting ? <MuteDialog ids={[id]} onClose={() => setMuting(false)} /> : null}
+      {ask === 'clear' ? <Confirm title="Clear this chat?" text="Messages are removed from your view. Other people keep their copies." confirm="Clear chat" danger onConfirm={async () => { await guard(api.post(`/api/conversations/${id}/clear`)); setAsk(null); }} onClose={() => setAsk(null)} /> : null}
+      {ask === 'delete' ? <Confirm title={`Delete chat with ${title}?`} text="The chat is removed from your list. It comes back if they message you again." confirm="Delete chat" danger onConfirm={async () => { await guard(deleteChat(id)); }} onClose={() => setAsk(null)} /> : null}
+      {whoMsg ? <ReactionsDialog msg={whoMsg} nameOf={nameOf} meId={me.id} onRemove={(e) => react(whoMsg, e)} onClose={() => setWho(null)} /> : null}
+      {pickFor ? <Dialog title="React" onClose={() => setPickFor(null)} width={420}><div className="react-pick"><EmojiTab q="" onPick={(e) => { react(pickFor, e); setPickFor(null); }} /></div></Dialog> : null}
       {viewer ? <MediaViewer convId={id} start={viewer} onClose={() => setViewer(null)} /> : null}
-      {confirmDel ? <DeleteDialog msg={confirmDel} mine={confirmDel.senderId === me.id} staff={isGroup && (conv.role === 'owner' || conv.role === 'admin')} onClose={() => setConfirmDel(null)} /> : null}
+      {confirmDel ? <DeleteDialog msgs={confirmDel} mine={confirmDel.every((m) => m.senderId === me.id)} staff={isGroup && (conv.role === 'owner' || conv.role === 'admin')} onClose={() => { setConfirmDel(null); endSel(); }} /> : null}
       {history ? <HistoryDialog msg={history} onClose={() => setHistory(null)} /> : null}
       {reportMsg ? <ReportDialog msg={reportMsg} onClose={() => setReportMsg(null)} /> : null}
     </div>
   );
 }
 
-function DeleteDialog({ msg, mine, staff, onClose }: { msg: Msg; mine: boolean; staff: boolean; onClose: () => void }) {
-  const recent = Date.now() - +new Date(msg.createdAt) < 48 * 3600000;
-  const del = async (scope: 'me' | 'all') => { await guard(api.del(`/api/messages/${msg.id}?scope=${scope}`)); onClose(); };
+function DeleteDialog({ msgs, mine, staff, onClose }: { msgs: Msg[]; mine: boolean; staff: boolean; onClose: () => void }) {
+  const recent = msgs.every((m) => !m.deleted && Date.now() - +new Date(m.createdAt) < 48 * 3600000);
+  const del = async (scope: 'me' | 'all') => { await guard(Promise.all(msgs.map((m) => api.del(`/api/messages/${m.id}?scope=${scope}`)))); onClose(); };
   return (
-    <Dialog title="Delete message?" onClose={onClose} width={400}>
+    <Dialog title={msgs.length > 1 ? `Delete ${msgs.length} messages?` : 'Delete message?'} onClose={onClose} width={400}>
       <div className="stack">
         {(mine && recent) || staff ? <button className="btn btn-danger btn-block" onClick={() => del('all')}>Delete for everyone</button> : null}
         <button className="btn btn-outline btn-block" onClick={() => del('me')}>Delete for me</button>
@@ -280,4 +324,14 @@ function SearchBar({ convId, onClose, onPick }: { convId: string; onClose: () =>
     </header>
   );
 }
-void useMedia; void Confirm;
+/** The six quick reactions floating over the message you are holding. */
+function ReactPill({ anchor, mine, onPick, onMore }: { anchor: string; mine?: string; onPick: (e: string) => void; onMore: () => void }) {
+  const [top, setTop] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const el = document.querySelector(`[data-id="${anchor}"] .bubble`); const box = el?.closest('.conv'); if (!el || !box) return;
+    const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); const above = r.top - b.top - 62;
+    setTop(above > 62 ? above : Math.min(r.bottom - b.top + 8, b.height - 130));
+  }, [anchor]);
+  return top === null ? null : <div className="react-pill" style={{ top }}>{QUICK_REACTIONS.map((e) => <button key={e} className={mine === e ? 'on' : ''} onClick={() => onPick(e)} aria-label={`React ${e}`}>{e}</button>)}<button className="more" onClick={onMore} aria-label="More reactions"><Icon name="plus" size={20} /></button></div>;
+}
+void useMedia;

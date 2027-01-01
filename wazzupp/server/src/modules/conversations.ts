@@ -40,7 +40,7 @@ export async function conversationSummary(userId: string, onlyId?: string) {
        join conversations c on c.id = m.conversation_id
        left join lateral (select u.id, u.username from conversation_members om join users u on u.id = om.user_id where c.kind = 'direct' and om.conversation_id = c.id and om.user_id <> $1 limit 1) o on true
        left join user_profiles op on op.user_id = o.id
-      where m.user_id = $1 and m.left_at is null and not m.removed ${onlyId ? 'and c.id = $2' : ''}
+      where m.user_id = $1 and m.left_at is null and not m.removed ${onlyId ? 'and c.id = $2' : 'and (m.deleted_at_seq is null or c.last_seq > m.deleted_at_seq)'}
       order by m.pinned desc, c.last_message_at desc nulls last, c.created_at desc limit 500`,
     onlyId ? [userId, onlyId] : [userId]);
   if (!rows.length) return [];
@@ -130,6 +130,7 @@ export async function conversationRoutes(app: FastifyInstance) {
       const existing = await t.one(`select id from conversations where direct_key = $1`, [key]);
       if (existing) {
         await t.q(`update conversation_members set left_at = null, removed = false where conversation_id = $1 and user_id = $2 and left_at is not null`, [existing.id, me]);
+        await t.q(`update conversation_members set deleted_at_seq = null where conversation_id = $1 and user_id = $2 and deleted_at_seq is not null`, [existing.id, me]);
         return existing.id as string;
       }
       if (blk) throw notFound('user_not_found'); // identical to a missing user: no signal about blocks
@@ -244,6 +245,17 @@ export async function conversationRoutes(app: FastifyInstance) {
   });
 
   // ---- members ----
+  // Delete a one-to-one chat for me only: clears it and drops it from my list until someone writes again. Groups have to be left first.
+  app.delete('/api/conversations/:id', { preHandler: authenticateVerified }, async (req, reply) => {
+    const { id } = parse(idParam, req.params);
+    await tx(async (t) => {
+      const c = await requireMember(t, id, req.auth.userId, true);
+      if (c.kind !== 'direct') throw badRequest('leave_first', 'Exit the group before deleting it');
+      await t.q(`update conversation_members set first_visible_seq = $3, last_read_seq = $3, deleted_at_seq = $3, pinned = false, archived = false, marked_unread = false, draft = null, state_version = state_version + 1 where conversation_id = $1 and user_id = $2`, [id, req.auth.userId, c.last_seq]);
+      t.emit([req.auth.userId], 'conversation.deleted', { conversationId: id });
+    });
+    reply.code(204);
+  });
   app.get('/api/conversations/:id/members', { preHandler: authenticateVerified }, async (req) => {
     const { id } = parse(idParam, req.params);
     const { limit, offset } = parse(z.object({ limit: z.coerce.number().int().min(1).max(500).default(200), offset: z.coerce.number().int().min(0).default(0) }), req.query);

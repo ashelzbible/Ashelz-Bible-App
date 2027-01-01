@@ -5,6 +5,7 @@ import { realtime } from '../lib/realtime.ts';
 import { getState, toast, useStore } from '../lib/store.ts';
 import type { Conv, Msg } from '../lib/types.ts';
 import { guard, sendMessage, toastError } from '../lib/actions.ts';
+import { play } from '../lib/sounds.ts';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Dialog } from '../ui/Overlay.tsx';
 import { useMenu } from '../ui/Overlay.tsx';
@@ -113,9 +114,9 @@ export function Composer({ conv, reply, editing, onClearReply, onCancelEdit, onS
   }
 
   // ---- voice notes ----
-  const [rec, setRec] = useState<null | { state: 'recording' | 'preview'; ms: number; levels: number[]; url?: string; blob?: Blob }>(null);
+  const [rec, setRec] = useState<null | { state: 'recording' | 'preview'; hold?: boolean; ms: number; levels: number[]; url?: string; blob?: Blob }>(null);
   const recRef = useRef<{ mr: MediaRecorder; stream: MediaStream; chunks: Blob[]; t0: number; timer: ReturnType<typeof setInterval>; levels: number[]; ctx: AudioContext; raf: number } | null>(null);
-  async function startRec() {
+  async function startRec(hold = false) {
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { toast('Voice notes are not supported in this browser', 'error'); return; }
     let stream: MediaStream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
@@ -133,18 +134,18 @@ export function Composer({ conv, reply, editing, onClearReply, onCancelEdit, onS
     recRef.current = { mr, stream, chunks, t0, timer, levels, ctx, raf: 0 };
     mr.start(250); raf = requestAnimationFrame(tick);
     realtime.send({ t: 'typing', conversationId: convId, state: 'recording' });
-    setRec({ state: 'recording', ms: 0, levels: [] });
+    setRec({ state: 'recording', hold, ms: 0, levels: [] }); play('record');
   }
   function cleanupRec() { const r = recRef.current; if (!r) return; clearInterval(r.timer); cancelAnimationFrame(r.raf); r.stream.getTracks().forEach((t) => t.stop()); r.ctx.close().catch(() => {}); recRef.current = null; }
-  function stopRec() {
+  function stopRec(sendNow = false) {
     const r = recRef.current; if (!r) return;
-    r.mr.onstop = () => { const blob = new Blob(r.chunks, { type: r.mr.mimeType || 'audio/webm' }); const ms = Date.now() - r.t0; cleanupRec(); setRec({ state: 'preview', ms, levels: r.levels, url: URL.createObjectURL(blob), blob }); };
+    r.mr.onstop = () => { const blob = new Blob(r.chunks, { type: r.mr.mimeType || 'audio/webm' }); const ms = Date.now() - r.t0; cleanupRec(); const done = { state: 'preview', ms, levels: r.levels, url: URL.createObjectURL(blob), blob } as const; setRec(done); if (sendNow) void sendRec(done); };
     r.mr.stop();
     realtime.send({ t: 'typing', conversationId: convId, state: 'paused' });
   }
   function cancelRec() { const r = recRef.current; if (r) { r.mr.onstop = null; try { r.mr.stop(); } catch { /* already stopped */ } } cleanupRec(); if (rec?.url) URL.revokeObjectURL(rec.url); setRec(null); }
-  async function sendRec() {
-    if (!rec?.blob) return;
+  async function sendRec(r0: { ms: number; levels: number[]; url?: string; blob?: Blob } | null = rec) {
+    const rec = r0; if (!rec?.blob) return;
     const ext = rec.blob.type.includes('ogg') ? 'ogg' : rec.blob.type.includes('mp4') ? 'm4a' : 'webm';
     const bins = 40; const src = rec.levels.length ? rec.levels : [0.3]; const wave = Array.from({ length: bins }, (_, i) => { const a = Math.floor((i / bins) * src.length), b = Math.max(a + 1, Math.floor(((i + 1) / bins) * src.length)); return Math.round((src.slice(a, b).reduce((s, v) => Math.max(s, v), 0) || 0.08) * 100) / 100; });
     const blob = rec.blob; const ms = rec.ms;
@@ -154,6 +155,25 @@ export function Composer({ conv, reply, editing, onClearReply, onCancelEdit, onS
       sendMessage(convId, { kind: 'voice', mediaId: r.media.id, replyToId: reply?.id ?? null, _media: r.media });
       if (rec.url) URL.revokeObjectURL(rec.url); setRec(null); onClearReply(); onSent();
     } catch (e) { toastError(e); } // upload recovery: the recording stays in preview so it can be retried
+  }
+
+  // Press and hold to talk, as on a phone: release to send, slide left to cancel, slide up to lock hands-free.
+  const [slide, setSlide] = useState(0);
+  function holdMic(e: React.PointerEvent) {
+    if (e.pointerType === 'mouse') return; // with a mouse, one click starts a recording and another stops it
+    e.preventDefault(); const x0 = e.clientX, y0 = e.clientY, t0 = Date.now(); let over = false; let dx = 0;
+    setSlide(0); const started = startRec(true);
+    const end = () => { over = true; setSlide(0); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    const move = (ev: PointerEvent) => {
+      dx = Math.min(0, ev.clientX - x0); setSlide(dx);
+      if (dx < -110) { end(); void started.then(() => { navigator.vibrate?.(15); cancelRec(); }); }
+      else if (ev.clientY - y0 < -80) { end(); void started.then(() => { navigator.vibrate?.(15); setRec((r) => (r ? { ...r, hold: false } : r)); }); }
+    };
+    const up = () => {
+      if (over) return; end(); const held = Date.now() - t0;
+      void started.then(() => { if (!recRef.current) return; if (held < 500 || Date.now() - recRef.current.t0 < 400) { cancelRec(); toast('Hold to record, release to send'); } else stopRec(true); });
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   }
   useEffect(() => () => { cleanupRec(); }, []);  
 
@@ -168,6 +188,15 @@ export function Composer({ conv, reply, editing, onClearReply, onCancelEdit, onS
   const can = text.trim().length > 0 || pending.length > 0;
   const uploading = pending.some((p) => p.progress > 0 && p.progress < 1);
 
+  if (rec?.hold && rec.state === 'recording') {
+    return (
+      <div className="composer rec hold">
+        <div className="cbox hold-box"><span className="rec-dot" /><span className="rec-time">{duration(rec.ms / 1000)}</span><span className="slide-cancel" style={{ transform: `translateX(${slide / 2}px)`, opacity: 1 + slide / 130 }}><Icon name="left" size={16} />Slide to cancel</span></div>
+        <span className="lock-hint" aria-hidden="true"><Icon name="lock" size={18} /><Icon name="down" size={14} style={{ transform: 'rotate(180deg)' }} /></span>
+        <span className="send-btn mic-hold" style={{ transform: `translateX(${slide}px) scale(1.45)` }} role="status" aria-label="Recording"><Icon name="mic" size={22} /></span>
+      </div>
+    );
+  }
   if (rec) {
     return (
       <div className="composer rec">
@@ -175,10 +204,10 @@ export function Composer({ conv, reply, editing, onClearReply, onCancelEdit, onS
         {rec.state === 'recording' ? <>
           <span className="rec-dot" /><span className="rec-time">{duration(rec.ms / 1000)}</span>
           <div className="rec-wave" aria-hidden="true">{rec.levels.map((l, i) => <i key={i} style={{ height: `${Math.max(10, l * 100)}%` }} />)}</div>
-          <button className="send-btn" onClick={stopRec} aria-label="Stop recording"><Icon name="check" size={22} stroke={2.6} /></button>
+          <button className="send-btn" onClick={() => stopRec()} aria-label="Stop recording"><Icon name="check" size={22} stroke={2.6} /></button>
         </> : <>
           <audio src={rec.url} controls className="rec-audio" />
-          <button className="send-btn" onClick={sendRec} aria-label="Send voice message"><Icon name="send" size={21} fill /></button>
+          <button className="send-btn" onClick={() => void sendRec()} aria-label="Send voice message"><Icon name="send" size={21} fill /></button>
         </>}
       </div>
     );
@@ -214,7 +243,7 @@ export function Composer({ conv, reply, editing, onClearReply, onCancelEdit, onS
         {!text.trim() && !pending.length ? <button className="icon-btn" onClick={() => setCam(true)} aria-label="Camera"><Icon name="camera" /></button> : null}
         </div>
         {can ? <button className="send-btn" onClick={() => void send()} disabled={uploading} aria-label={editing ? 'Save edit' : 'Send'}>{uploading ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name={editing ? 'check' : 'send'} size={21} fill={!editing} stroke={editing ? 2.6 : 1.9} />}</button>
-          : <button className="send-btn" onClick={startRec} aria-label="Record voice message"><Icon name="mic" size={22} /></button>}
+          : <button className="send-btn" onPointerDown={holdMic} onContextMenu={(e) => e.preventDefault()} onClick={(e) => { if ((e.nativeEvent as PointerEvent).pointerType === 'mouse' || e.detail === 0) void startRec(); }} aria-label="Record voice message"><Icon name="mic" size={22} /></button>}
       </div>
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple hidden onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {cam ? <CameraCapture allowNote onClose={() => setCam(false)} onCapture={(f, o) => { setCam(false); if (o?.note) void sendNote(f); else addFiles([f]); }} /> : null}

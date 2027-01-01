@@ -5,6 +5,7 @@ import { useStore } from '../lib/store.ts';
 import type { Msg } from '../lib/types.ts';
 import { useMedia } from '../lib/mediaCache.ts';
 import { clock } from '../lib/format.ts';
+import { useBackClose } from '../lib/backclose.ts';
 import { Icon } from '../ui/Icon.tsx';
 
 function Full({ id, name }: { id: string; name: string }) { const m = useMedia(id); return m ? <img className="viewer-img" src={m.url} alt={name} /> : <div className="spinner" style={{ borderTopColor: '#fff' }} />; }
@@ -19,6 +20,7 @@ export function MediaViewer({ convId, start, onClose }: { convId: string; start:
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); if (e.key === 'ArrowLeft') setI((x) => Math.max(0, x - 1)); if (e.key === 'ArrowRight') setI((x) => Math.min(imgs.length - 1, x + 1)); };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [imgs.length, onClose]);
+  useBackClose(onClose);
   void api;
   return createPortal(
     <div className="viewer" role="dialog" aria-modal="true" aria-label="Photo viewer">

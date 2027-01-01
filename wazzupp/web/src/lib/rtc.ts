@@ -22,6 +22,7 @@ let iceServers: RTCIceServer[] = [];
 let polite = false;
 let makingOffer = false;
 let pendingCandidates: RTCIceCandidateInit[] = [];
+let early: any[] = []; // signals that arrive before our side of the connection exists
 let timers: ReturnType<typeof setInterval>[] = [];
 let restartTimer: ReturnType<typeof setTimeout> | null = null;
 let restartedOnce = false;
@@ -121,7 +122,7 @@ function closePc() {
   if (pc) { pc.ontrack = pc.onicecandidate = pc.onnegotiationneeded = pc.onconnectionstatechange = null; pc.close(); pc = null; }
 }
 function teardown() {
-  stopRing();
+  stopRing(); early = [];
   closePc();
   media.local?.getTracks().forEach((t) => t.stop());
   setMedia({ ...blank(), devices: media.devices });
@@ -132,7 +133,15 @@ function attachLocal() {
   for (const t of media.local.getTracks()) if (!pc.getSenders().some((s) => s.track === t)) pc.addTrack(t, media.local);
 }
 
-realtime.signalHandlers.add(async (m) => {
+realtime.signalHandlers.add((m) => {
+  const call = getState().activeCall;
+  if (!call || m.callId !== call.id) return;
+  // The other phone can send its offer the moment the call is answered, before ours has finished answering. Keep it, or both sides wait forever.
+  if (!pc) { early.push(m); return; }
+  return onSignal(m);
+});
+async function replayEarly() { for (const m of early.splice(0)) await onSignal(m); }
+async function onSignal(m: any) {
   const call = getState().activeCall;
   if (!call || m.callId !== call.id || !pc) return;
   const sig = m.signal;
@@ -152,7 +161,7 @@ realtime.signalHandlers.add(async (m) => {
       if (pc.remoteDescription) await pc.addIceCandidate(sig.candidate).catch(() => {}); else pendingCandidates.push(sig.candidate);
     }
   } catch (e) { console.warn('signal handling failed', e); }
-});
+}
 
 // ---------------------------------------------------------------- public API
 export async function startCall(conversationId: string, kind: 'audio' | 'video') {
@@ -181,7 +190,7 @@ export async function acceptCall() {
     const r = await api.post<{ call: CallRec; iceServers: RTCIceServer[] }>(`/api/calls/${call.id}/accept`);
     iceServers = r.iceServers; polite = true;
     setState({ activeCall: { ...call, ...r.call, incoming: true } });
-    createPc(); attachLocal();
+    createPc(); attachLocal(); void replayEarly();
   } catch (e: any) {
     toast(e.message ?? 'Could not answer', 'error');
     await api.post(`/api/calls/${call.id}/decline`).catch(() => {});
@@ -217,7 +226,7 @@ export async function onCallEvent(type: string, p: any) {
   setState({ activeCall: { ...cur, ...call } });
   if (TERMINAL.has(call.state)) { stopRing(); setTimeout(() => finish(call.id), cur.state === 'ringing' ? 900 : 700); return; }
   if (call.state === 'connecting' && !cur.incoming && !pc) { // callee accepted: caller builds the connection and sends the offer
-    stopRing(); createPc(); attachLocal();
+    stopRing(); createPc(); attachLocal(); void replayEarly();
   }
   if (call.state === 'connected') {
     stopRing();

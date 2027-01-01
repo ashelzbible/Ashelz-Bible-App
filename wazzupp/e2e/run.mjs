@@ -109,6 +109,8 @@ describe('browser end to end', () => {
     await a.page.getByLabel('Video call').click();
     await b.page.getByLabel('Accept').waitFor({ timeout: 10000 });
     assert.match(await b.page.locator('.call-status').innerText(), /Incoming video call/);
+    // Hold back the answer's reply so the caller's offer arrives first: the order that used to leave both phones waiting forever.
+    await b.page.route('**/api/calls/*/accept', async (r) => { const x = await r.fetch(); await new Promise((d) => setTimeout(d, 900)); await r.fulfill({ response: x }); }, { times: 1 });
     await b.page.getByLabel('Accept').click();
     // both sides must reach "connected" (timer 00:0x) only after ICE/DTLS actually came up
     for (const p of [a.page, b.page]) await p.waitForFunction(() => /^\d\d:\d\d$/.test(document.querySelector('.call-status')?.textContent ?? ''), null, { timeout: 30000 });
@@ -279,6 +281,41 @@ describe('browser end to end', () => {
     await a.page.getByText('All songs were added').waitFor({ timeout: 40000 });
     await a.page.getByRole('button', { name: 'Done', exact: true }).last().click();
     await a.page.getByText('Opening', { exact: true }).waitFor();
+  });
+
+  it('behaves like a phone messenger by touch: hold to select, react, record by holding, Back closes what is on top', async () => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, permissions: ['microphone'] });
+    const p = await ctx.newPage(); p.setDefaultTimeout(8000); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(BASE); await p.getByLabel('Phone number').fill('e2e_bob'); await p.getByLabel('Password').fill(PW); await p.getByRole('button', { name: 'Sign in', exact: true }).tap(); await p.locator('.conv-row').first().waitFor();
+    const cdp = await ctx.newCDPSession(p); const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const mid = async (loc) => { const b = await loc.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+    const hold = async (loc, ms = 650) => { const [x, y] = await mid(loc); await touch('touchStart', x, y); await p.waitForTimeout(ms); await touch('touchEnd'); };
+    const shot = (n) => (process.env.SHOTS ? p.screenshot({ path: `${process.env.SHOTS}/${n}.png` }) : null);
+    // chats: hold to select, Back leaves the selection but not the list
+    const row = p.locator('.conv-row', { hasText: 'Alice Anderson' }).first();
+    await hold(row); await p.getByRole('toolbar', { name: 'Selected chats' }).waitFor(); await shot('t1');
+    await p.getByLabel('Mute', { exact: true }).tap(); await p.getByRole('radio', { name: '1 week' }).tap(); await p.getByRole('button', { name: 'Mute', exact: true }).last().tap();
+    await p.getByRole('toolbar', { name: 'Selected chats' }).waitFor({ state: 'detached' });
+    await hold(row); await p.getByLabel('Unmute', { exact: true }).tap(); await hold(row); await p.goBack(); await p.getByRole('toolbar', { name: 'Selected chats' }).waitFor({ state: 'detached' });
+    await row.tap(); const box = p.getByLabel('Message', { exact: true }); await box.fill('touch one'); await p.getByLabel('Send', { exact: true }).tap(); await box.fill('touch two'); await p.getByLabel('Send', { exact: true }).tap();
+    const one = p.locator('.bubble', { hasText: 'touch one' }).last(), two = p.locator('.bubble', { hasText: 'touch two' }).last(); await two.locator('.tick:not(.pending)').waitFor();
+    // messages: reactions float over the held message
+    await hold(one); await p.locator('.react-pill').waitFor(); await shot('t2'); await p.locator('.react-pill').getByLabel('React ❤️').tap();
+    await p.locator('.reacts button', { hasText: '❤️' }).last().tap(); await p.getByText('Tap to remove').waitFor(); await shot('t3'); await p.getByText('Tap to remove').tap(); await p.getByText('Tap to remove').waitFor({ state: 'detached' });
+    // several at once, then Back, then Back again leaves the chat
+    await hold(one); await two.tap(); assert.equal(await p.locator('.sel-n').innerText(), '2'); await shot('t4');
+    await p.goBack(); await p.locator('.sel-head').waitFor({ state: 'detached' }); await p.locator('.conv-head').waitFor();
+    await p.getByLabel('More', { exact: true }).tap(); await p.getByRole('menuitem', { name: 'Search' }).waitFor(); await shot('t5'); await p.goBack(); await p.locator('.menu').waitFor({ state: 'detached' }); await p.locator('.conv-head').waitFor();
+    // swipe right to reply
+    { const [x, y] = await mid(two); await touch('touchStart', x - 40, y); for (let i = 1; i <= 8; i++) { await touch('touchMove', x - 40 + i * 10, y); await p.waitForTimeout(15); } await touch('touchEnd'); await p.getByText(/^Replying to/).waitFor(); await p.getByLabel('Cancel', { exact: true }).tap(); }
+    // hold to record: a short press only explains, sliding cancels, letting go sends
+    const mic = p.getByLabel('Record voice message'); const voices = () => p.locator('.voice').count(); const before = await voices();
+    await hold(mic, 150); await p.getByText('Hold to record').waitFor();
+    { const [x, y] = await mid(mic); await touch('touchStart', x, y); await p.locator('.hold-box').waitFor(); await p.waitForTimeout(700); await shot('t6'); for (let i = 1; i <= 7; i++) await touch('touchMove', x - i * 20, y); await p.locator('.hold-box').waitFor({ state: 'detached' }); await touch('touchEnd'); assert.equal(await voices(), before); }
+    { const [x, y] = await mid(mic); await touch('touchStart', x, y); await p.waitForTimeout(1600); await touch('touchEnd'); await p.waitForFunction((n) => document.querySelectorAll('.voice').length > n, before, { timeout: 8000 }); }
+    // Back from the chat goes to the list even after all those closed layers
+    await p.goBack(); await p.locator('.bottom-nav').waitFor(); await p.waitForTimeout(300); await p.locator('.conv-row').first().waitFor();
+    assert.deepEqual(errs, []); await ctx.close();
   });
 
   it('has no horizontal overflow or clipped layout at phone, tablet and desktop sizes', async () => {

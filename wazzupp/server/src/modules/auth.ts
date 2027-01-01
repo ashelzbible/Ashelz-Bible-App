@@ -7,6 +7,7 @@ import { authenticate, clientIp, parse, type Auth } from '../lib/http.ts';
 import { badRequest, conflict, forbidden, unauthorized } from '../lib/errors.ts';
 import { hashPassword, numericCode, seal, sha256, token, unseal, verifyPassword } from '../lib/crypto.ts';
 import { rateLimit } from '../lib/ratelimit.ts';
+import { normalisePhone } from '../lib/phone.ts';
 import { sendMessage } from '../lib/mailer.ts';
 import { audit } from '../lib/audit.ts';
 import { loadSelf } from '../lib/users.ts';
@@ -16,11 +17,6 @@ const password = z.string().min(config.relaxedPasswords ? 4 : 10, `at least ${co
 const username = z.string().regex(/^[a-zA-Z0-9_.]{3,32}$/, '3-32 letters, digits, dot or underscore');
 const email = z.string().email().max(254).transform((s) => s.toLowerCase());
 const phone = z.string().regex(/^\+[1-9]\d{6,14}$/, 'use international format, e.g. +14155550123');
-/** "081 234 5678" or "+264 81 234 5678" -> "+264812345678"; null if it is not a phone number. Local numbers are read as Namibian. */
-function normalisePhone(input: string): string | null {
-  const n = input.replace(/[\s()-]/g, '').replace(/^00/, '+').replace(/^0/, '+264');
-  return /^\+[1-9]\d{6,14}$/.test(n) ? n : null;
-}
 const deviceInfo = { deviceName: z.string().min(1).max(80).default('Web browser'), platform: z.enum(['web', 'android', 'ios', 'windows', 'macos', 'linux']).default('web') };
 
 const COMMON = new Set(['password123', '1234567890', 'qwertyuiop', 'wazzupp123', 'huzit12345', 'password1234', '0123456789']);
@@ -153,7 +149,9 @@ export async function authRoutes(app: FastifyInstance) {
     try {
       userId = await tx(async (t) => {
         const u = await t.one(`insert into users(email, phone, username, password_hash) values ($1,$2,$3,$4) returning id`, [body.email ?? null, body.phone ?? null, name, hash]);
-        await t.q(`insert into user_profiles(user_id, display_name) values ($1,$2)`, [u.id, body.displayName]);
+        // A phone sign-up (no username chosen) is found the way phone messengers work: by people who already have the number. It can be switched off in Privacy.
+        const settings = body.phone && !body.username ? { privacy: { discoverable: true } } : {};
+        await t.q(`insert into user_profiles(user_id, display_name, settings) values ($1,$2,$3)`, [u.id, body.displayName, JSON.stringify(settings)]);
         return u.id as string;
       });
     } catch (e: any) {

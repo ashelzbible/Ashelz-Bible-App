@@ -2,16 +2,17 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom';
 import { Icon, type IconName } from './Icon.tsx';
 import { useLayout } from '../lib/route.ts';
+import { useBackClose } from '../lib/backclose.ts';
 
 export interface MenuItem { label: string; icon?: IconName; onClick?: () => void; danger?: boolean; selected?: boolean; hidden?: boolean; divider?: boolean }
 
-/** Popup menu anchored at a point/rect. Becomes a bottom sheet on phones. Closes on outside click, scroll, resize, and Escape. */
+/** Popup menu anchored at a point/rect; text-only on phones. Closes on outside click, scroll, resize, and Escape. */
 export function Menu({ items, at, onClose, header }: { items: MenuItem[]; at: { x: number; y: number }; onClose: () => void; header?: (close: () => void) => ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const layout = useLayout();
   const [pos, setPos] = useState({ left: at.x, top: at.y });
   useLayoutEffect(() => {
-    const el = ref.current; if (!el || layout === 'mobile') return;
+    const el = ref.current; if (!el) return;
     const r = el.getBoundingClientRect();
     setPos({ left: Math.max(8, Math.min(at.x, window.innerWidth - r.width - 8)), top: Math.max(8, Math.min(at.y, window.innerHeight - r.height - 8)) });
   }, [at.x, at.y, layout]);
@@ -21,11 +22,12 @@ export function Menu({ items, at, onClose, header }: { items: MenuItem[]; at: { 
     ref.current?.querySelector('button')?.focus();
     return () => { window.removeEventListener('keydown', k); window.removeEventListener('resize', onClose); };
   }, [onClose]);
+  useBackClose(onClose);
   const shown = items.filter((i) => !i.hidden);
   return createPortal(
     <>
-      <div className="scrim" style={{ background: layout === 'mobile' ? undefined : 'transparent' }} onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
-      <div ref={ref} className={`menu ${layout === 'mobile' ? 'sheet-mobile' : ''}`} style={layout === 'mobile' ? undefined : pos} role="menu">
+      <div className="scrim" style={{ background: 'transparent' }} onClick={onClose} onContextMenu={(e) => { e.preventDefault(); onClose(); }} />
+      <div ref={ref} className={`menu ${layout === 'mobile' ? 'phone' : ''}`} style={pos} role="menu">
         {header ? header(onClose) : null}
         {shown.map((it, i) => it.divider ? <hr key={i} /> : (
           <button key={i} role="menuitem" className={`${it.danger ? 'danger' : ''} ${it.selected ? 'sel' : ''}`} onClick={() => { onClose(); it.onClick?.(); }}>
@@ -50,6 +52,7 @@ export function useMenu() {
 }
 
 export function Dialog({ title, onClose, children, footer, width = 440, sheet = true }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; width?: number; sheet?: boolean }) {
+  useBackClose(onClose);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', k);

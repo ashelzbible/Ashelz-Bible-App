@@ -1,3 +1,4 @@
+import { normalisePhone } from '../lib/phone.ts';
 import type { FastifyInstance } from 'fastify';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -76,14 +77,14 @@ export async function userRoutes(app: FastifyInstance) {
     await rateLimit(`usersearch:${req.auth.userId}`, 40, 600);
     const me = req.auth.userId;
     const lower = term.toLowerCase();
-    const isEmail = lower.includes('@'); const isPhone = /^\+[1-9]\d{6,14}$/.test(term);
+    const isEmail = lower.includes('@'); const phone = normalisePhone(term); const isPhone = !!phone;
     let rows;
     if (isEmail || isPhone) {
       // Exact match only, and only for accounts that opted in to being found this way.
       rows = (await q(
         `select u.id from users u join user_profiles p on p.user_id = u.id
           where u.status = 'active' and ${isEmail ? 'u.email = $1' : 'u.phone = $1'} and (p.settings->'privacy'->>'discoverable')::boolean is true and u.id <> $2
-            and not exists(select 1 from blocks b where b.blocker_id = u.id and b.blocked_id = $2)`, [isEmail ? lower : term, me])).rows;
+            and not exists(select 1 from blocks b where b.blocker_id = u.id and b.blocked_id = $2)`, [isEmail ? lower : phone, me])).rows;
     } else {
       rows = (await q(
         `select u.id from users u where u.status = 'active' and lower(u.username::text) like $1 || '%' escape '\\' and u.id <> $2

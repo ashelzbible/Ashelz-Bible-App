@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { duration } from '../lib/format.ts';
+import { useBackClose } from '../lib/backclose.ts';
 import { Icon } from '../ui/Icon.tsx';
 
 const FILTERS: Array<[string, string]> = [['Original', 'none'], ['Mono', 'grayscale(1) contrast(1.1)'], ['Warm', 'sepia(.35) saturate(1.3) hue-rotate(-8deg)'], ['Cool', 'saturate(1.1) hue-rotate(12deg) brightness(1.03)'], ['Vivid', 'saturate(1.7) contrast(1.08)']];
@@ -45,6 +46,7 @@ export function CameraCapture({ onCapture, onClose, allowNote, onSwitch, initial
   useEffect(() => () => { stop(); if (rec.current) { clearInterval(rec.current.timer); rec.current = null; } }, [stop]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
 
+  useBackClose(onClose);
   const toggleTorch = async () => {
     const t = stream.current?.getVideoTracks()[0]; if (!t) return;
     try { await t.applyConstraints({ advanced: [{ torch: !torch } as any] }); setTorch(!torch); } catch { /* not supported on this camera */ }

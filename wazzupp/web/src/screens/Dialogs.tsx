@@ -4,7 +4,7 @@ import { getState, toast, useStore } from '../lib/store.ts';
 import type { Msg } from '../lib/types.ts';
 import { convTitle } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
-import { guard, loadCommunities, loadContacts, openDirect, sendMessage, toastError, loadConversations } from '../lib/actions.ts';
+import { patchState, guard, loadCommunities, loadContacts, openDirect, sendMessage, toastError, loadConversations } from '../lib/actions.ts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Dialog } from '../ui/Overlay.tsx';
@@ -25,7 +25,7 @@ function useUserSearch(q: string) {
 }
 
 function PersonRow({ u, onClick, right, selected }: { u: UserHit; onClick?: () => void; right?: React.ReactNode; selected?: boolean }) {
-  return <button className={`person ${selected ? 'sel' : ''}`} onClick={onClick}><Avatar id={u.id} name={u.displayName} mediaId={u.avatarMediaId} size={42} /><span className="grow" style={{ textAlign: 'left' }}><b className="truncate" style={{ display: 'block' }}>{u.displayName}</b><small className="muted">@{u.username}</small></span>{right}{selected ? <span className="pick"><Icon name="check" size={15} stroke={3} /></span> : null}</button>;
+  return <button className={`person ${selected ? 'sel' : ''}`} onClick={onClick}><Avatar id={u.id} name={u.displayName} mediaId={u.avatarMediaId} size={42} /><span className="grow" style={{ textAlign: 'left' }}><b className="truncate" style={{ display: 'block' }}>{u.displayName}</b><small className="muted">{/^user_\d{12}$/.test(u.username) ? 'On HuZiT' : `@${u.username}`}</small></span>{right}{selected ? <span className="pick"><Icon name="check" size={15} stroke={3} /></span> : null}</button>;
 }
 
 export function NewChatDialog({ onClose, onGroup, onCommunity }: { onClose: () => void; onGroup: () => void; onCommunity: () => void }) {
@@ -38,16 +38,16 @@ export function NewChatDialog({ onClose, onGroup, onCommunity }: { onClose: () =
   const filtered = contacts.filter((c) => !q || c.displayName.toLowerCase().includes(q.toLowerCase()) || c.username.toLowerCase().includes(q.toLowerCase()));
   return (
     <Dialog title="New chat" onClose={onClose}>
-      <div className="m-search light"><Icon name="search" size={18} /><input autoFocus placeholder="Search by username, email or phone" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find people" /></div>
+      <div className="m-search light"><Icon name="search" size={18} /><input autoFocus placeholder="Search name or phone number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find people" /></div>
       <div className="stack-sm">
         <button className="person" onClick={onGroup}><span className="action-ico"><Icon name="users" size={22} /></span><b>New group</b></button>
         <button className="person" onClick={onCommunity}><span className="action-ico"><Icon name="megaphone" size={22} /></span><b>New community or channel</b></button>
       </div>
       {q.trim().length >= 3 ? <div className="stack-sm"><h4 className="list-sub">{busy ? 'Searching…' : hits.length ? 'People' : 'No one found'}</h4>
         {hits.map((u) => <PersonRow key={u.id} u={u} onClick={() => start(u.id)} right={u.id !== me && !contacts.some((c) => c.id === u.id) ? <span className="btn btn-soft btn-sm" role="button" onClick={async (e) => { e.stopPropagation(); await guard(api.put(`/api/contacts/${u.id}`, {})); await loadContacts(); toast(`${u.displayName} added to contacts`); }}>Add</span> : null} />)}
-        {!hits.length && !busy ? <p className="help">People appear by exact username prefix. Email and phone lookups only work for people who allow it.</p> : null}</div> : null}
+        {!hits.length && !busy ? <p className="help">Type the full phone number, like 081 234 5678, or the start of a username. Some people choose not to be found by number.</p> : null}</div> : null}
       <div className="stack-sm"><h4 className="list-sub">Contacts</h4>
-        {filtered.length ? filtered.map((c) => <PersonRow key={c.id} u={c} onClick={() => start(c.id)} />) : <p className="help">No contacts yet. Search for a username above and tap Add.</p>}</div>
+        {filtered.length ? filtered.map((c) => <PersonRow key={c.id} u={c} onClick={() => start(c.id)} />) : <p className="help">No contacts yet. Type someone’s phone number above to find them on HuZiT.</p>}</div>
     </Dialog>
   );
 }
@@ -94,12 +94,40 @@ export function NewCommunityDialog({ onClose, initial = 'community' }: { onClose
   );
 }
 
-export function ForwardDialog({ msg, onClose }: { msg: Msg; onClose: () => void }) {
+/** Mute for 8 hours, a week, or always. */
+export function MuteDialog({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+  const [v, setV] = useState('8h');
+  const save = async () => {
+    const until = v === 'always' ? 'forever' : new Date(Date.now() + (v === '8h' ? 8 : 24 * 7) * 3600_000).toISOString();
+    await guard(Promise.all(ids.map((id) => patchState(id, { mutedUntil: until })))); onClose();
+  };
+  return (
+    <Dialog title="Mute notifications" onClose={onClose} width={400} footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" onClick={() => void save()}>Mute</button></>}>
+      <p className="muted">Other members will not see that you muted this chat. You will still be notified if you are mentioned.</p>
+      <div role="radiogroup" aria-label="Mute for">{([['8h', '8 hours'], ['1w', '1 week'], ['always', 'Always']] as const).map(([k, l]) => <button key={k} className="radio-row" role="radio" aria-checked={v === k} onClick={() => setV(k)}><span className={`radio ${v === k ? 'on' : ''}`} /><b className="grow">{l}</b></button>)}</div>
+    </Dialog>
+  );
+}
+
+/** Everyone who reacted. Tapping your own reaction takes it back. */
+export function ReactionsDialog({ msg, nameOf, meId, onRemove, onClose }: { msg: Msg; nameOf: (id: string) => string; meId: string; onRemove: (emoji: string) => void; onClose: () => void }) {
+  const [tab, setTab] = useState(''); const all = msg.reactions ?? [];
+  const kinds = [...new Set(all.map((r) => r.emoji))]; const list = [...all].filter((r) => !tab || r.emoji === tab).sort((a, b) => +(b.userId === meId) - +(a.userId === meId));
+  useEffect(() => { if (!all.length) onClose(); }, [all.length]);  // eslint-disable-line
+  return (
+    <Dialog title={`${all.length} reaction${all.length === 1 ? '' : 's'}`} onClose={onClose} width={420}>
+      <div className="filters" style={{ padding: 0 }}><button className="chip" aria-pressed={!tab} onClick={() => setTab('')}>All {all.length}</button>{kinds.map((e) => <button key={e} className="chip" aria-pressed={tab === e} onClick={() => setTab(e)}>{e} {all.filter((r) => r.emoji === e).length}</button>)}</div>
+      <div className="stack-sm">{list.map((r) => { const mine = r.userId === meId; return <button key={r.userId} className="person" disabled={!mine} onClick={() => { onRemove(r.emoji); onClose(); }}><Avatar id={r.userId} name={nameOf(r.userId)} size={42} /><span className="grow" style={{ textAlign: 'left' }}><b>{nameOf(r.userId)}</b>{mine ? <small className="muted" style={{ display: 'block' }}>Tap to remove</small> : null}</span><span style={{ fontSize: 24 }}>{r.emoji}</span></button>; })}</div>
+    </Dialog>
+  );
+}
+
+export function ForwardDialog({ msgs, onClose }: { msgs: Msg[]; onClose: () => void }) {
   const convs = useStore((s) => s.convs); const order = useStore((s) => s.convOrder);
   const [sel, setSel] = useState<Set<string>>(new Set()); const [q, setQ] = useState(''); const [busy, setBusy] = useState(false);
   const list = order.map((id) => convs[id]).filter((c) => c && (c.kind === 'direct' || c.kind === 'group' || c.role === 'owner' || c.role === 'admin') && convTitle(c).toLowerCase().includes(q.toLowerCase()));
   return (
-    <Dialog title="Forward to…" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={!sel.size || busy} onClick={async () => { setBusy(true); const r = await guard(api.post(`/api/messages/${msg.id}/forward`, { conversationIds: [...sel] })); setBusy(false); if (r) { toast(`Forwarded to ${sel.size} ${sel.size === 1 ? 'chat' : 'chats'}`); onClose(); } }}>Send</button></>}>
+    <Dialog title="Forward to…" onClose={onClose} footer={<><button className="btn btn-ghost" onClick={onClose}>Cancel</button><button className="btn btn-primary" disabled={!sel.size || busy} onClick={async () => { setBusy(true); let r: any; for (const m of msgs) r = await guard(api.post(`/api/messages/${m.id}/forward`, { conversationIds: [...sel] })); setBusy(false); if (r) { toast(`Forwarded to ${sel.size} ${sel.size === 1 ? 'chat' : 'chats'}`); onClose(); } }}>Send</button></>}>
       <div className="m-search light"><Icon name="search" size={18} /><input autoFocus placeholder="Search chats" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search chats" /></div>
       <div className="stack-sm" style={{ maxHeight: 320, overflow: 'auto' }}>{list.map((c) => <button key={c.id} className={`person ${sel.has(c.id) ? 'sel' : ''}`} onClick={() => setSel((s) => { const n = new Set(s); if (n.has(c.id)) n.delete(c.id); else if (n.size < 10) n.add(c.id); return n; })}>
         <Avatar id={c.other?.id ?? c.id} name={convTitle(c)} mediaId={c.kind === 'direct' ? c.other?.avatarMediaId : c.avatarMediaId} size={42} group={c.kind !== 'direct'} /><span className="grow truncate" style={{ textAlign: 'left' }}><b>{convTitle(c)}</b></span>{sel.has(c.id) ? <span className="pick"><Icon name="check" size={15} stroke={3} /></span> : null}</button>)}</div>

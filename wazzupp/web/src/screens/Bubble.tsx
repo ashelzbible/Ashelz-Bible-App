@@ -219,13 +219,14 @@ export interface BubbleProps {
   m: Msg; mine: boolean; showSender: boolean; senderName: string; senderId?: string; senderAvatar?: string | null; first: boolean; last: boolean;
   status: 'sending' | 'queued' | 'failed' | 'sent' | 'delivered' | 'read' | null; meId: string;
   onMenu: (e: { clientX: number; clientY: number }, m: Msg) => void; onReact: (m: Msg, emoji: string) => void; onReplyJump: (id: string) => void; onOpenMedia: (m: Msg) => void; onRetry: (m: Msg) => void;
-  onSwipeReply: (m: Msg) => void; highlight?: boolean; nameOf: (id: string) => string; isGroup: boolean;
+  onSwipeReply: (m: Msg) => void; highlight?: boolean; selecting?: boolean; selected?: boolean; onToggle: (m: Msg) => void; onReactions: (m: Msg) => void; nameOf: (id: string) => string; isGroup: boolean;
 }
 
 export const Bubble = memo(function Bubble(p: BubbleProps) {
   const { m, mine } = p;
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const held = useRef(0); // when the long press fired, so lifting the finger is not read as a tap
   const [dx, setDx] = useState(0);
   const grouped = useMemo(() => {
     const g = new Map<string, string[]>();
@@ -240,12 +241,14 @@ export const Bubble = memo(function Bubble(p: BubbleProps) {
   const bare = (m.kind === 'sticker' || (m.kind === 'text' && EMOJI_ONLY.test(m.body) && !m.meta.statusReply)) && !m.replyTo && !m.deleted;
   const mediaOnly = (m.kind === 'image' || m.kind === 'video' || m.kind === 'gif') && !m.body && !m.deleted && !m.replyTo;
   return (
-    <div className={`msg-row ${mine ? 'out' : 'in'} ${p.first ? 'first' : ''} ${p.highlight ? 'hl' : ''}`} data-id={m.id} data-seq={m.seq}
+    <div className={`msg-row ${mine ? 'out' : 'in'} ${p.first ? 'first' : ''} ${p.highlight ? 'hl' : ''} ${p.selected ? 'picked' : ''}`} data-id={m.id} data-seq={m.seq}
       onContextMenu={(e) => { e.preventDefault(); p.onMenu(e, m); }}
-      onDoubleClick={() => !m.local && p.onReact(m, '👍')}
-      onTouchStart={(e) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY }; timer.current = setTimeout(() => { navigator.vibrate?.(8); p.onMenu({ clientX: t.clientX, clientY: t.clientY }, m); touch.current = null; }, 480); }}
-      onTouchMove={(e) => { const s = touch.current; if (!s) return; const d = e.touches[0].clientX - s.x; if (Math.abs(e.touches[0].clientY - s.y) > 14) { clearTimeout(timer.current); return; } if (Math.abs(d) > 10) clearTimeout(timer.current); if (d > 0 && d < 90) setDx(d); }}
+      onClickCapture={(e) => { if (p.selecting) { e.preventDefault(); e.stopPropagation(); if (Date.now() - held.current > 700) p.onToggle(m); } }}
+      onDoubleClick={() => !m.local && !p.selecting && p.onReact(m, '❤️')}
+      onTouchStart={(e) => { const t = e.touches[0]; touch.current = { x: t.clientX, y: t.clientY }; held.current = 0; if (p.selecting) return; timer.current = setTimeout(() => { held.current = Date.now(); navigator.vibrate?.(12); p.onMenu({ clientX: t.clientX, clientY: t.clientY }, m); touch.current = null; }, 480); }}
+      onTouchMove={(e) => { const s = touch.current; if (!s || p.selecting) return; const d = e.touches[0].clientX - s.x; if (Math.abs(e.touches[0].clientY - s.y) > 14) { clearTimeout(timer.current); return; } if (Math.abs(d) > 10) clearTimeout(timer.current); if (d > 0 && d < 90) setDx(d); }}
       onTouchEnd={() => { clearTimeout(timer.current); if (dx > 60) p.onSwipeReply(m); setDx(0); touch.current = null; }}>
+      {dx > 0 ? <span className="swipe-ico" style={{ opacity: Math.min(1, dx / 60) }}><Icon name="reply" size={18} /></span> : null}
       {!mine && p.isGroup ? <span className="msg-av">{p.last ? <Avatar id={p.senderId} name={p.senderName} mediaId={p.senderAvatar} size={30} /> : null}</span> : null}
       <div className="msg-col" style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
         <div className={`bubble ${bare ? 'bare' : ''} ${mediaOnly ? 'media-only' : ''} ${p.first ? 'tail' : ''} ${m.deleted ? 'is-deleted' : ''}`}>
@@ -262,7 +265,7 @@ export const Bubble = memo(function Bubble(p: BubbleProps) {
             {mine && p.status && !m.deleted ? <Ticks status={p.status} /> : null}
           </span>
         </div>
-        {grouped.length ? <div className="reacts">{grouped.map(([e, u]) => <button key={e} className={u.includes(p.meId) ? 'mine' : ''} onClick={() => p.onReact(m, e)} aria-label={`${e} ${u.length}`}>{e}{u.length > 1 ? <span>{u.length}</span> : null}</button>)}</div> : null}
+        {grouped.length ? <div className="reacts">{grouped.map(([e, u]) => <button key={e} className={u.includes(p.meId) ? 'mine' : ''} onClick={() => p.onReactions(m)} aria-label={`${e} ${u.length}`}>{e}{u.length > 1 ? <span>{u.length}</span> : null}</button>)}</div> : null}
         {m.local && m.status === 'failed' ? <button className="retry" onClick={() => p.onRetry(m)}><Icon name="refresh" size={14} /> Not sent. Tap to retry</button> : null}
         {m.local && m.status === 'queued' ? <span className="queued-note">Waiting for network…</span> : null}
       </div>

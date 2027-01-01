@@ -72,3 +72,28 @@
 .set-menu .set-ico, .set-row .set-ico { background: none; color: var(--text-2); } .set-menu .set-ico.danger, .set-row .set-ico.danger { color: var(--danger); }
 :root[data-theme='dark'] .cbox, :root[data-theme='dark'] .app.desktop .cbox { background: #242626; }
 :root[data-theme='dark'] .app.mobile .conv-time.unread { color: var(--accent); }
+
+/* phone menus: text-only card under the button you tapped */
+.menu.phone { min-width: 196px; padding: 8px 0; border: 0; border-radius: 16px; box-shadow: 0 2px 6px rgba(0, 0, 0, .14), 0 8px 24px rgba(0, 0, 0, .12); }
+.menu.phone button { padding: 13px 20px; border-radius: 0; font-size: calc(17px * var(--fs)); } .menu.phone button > svg:first-child { display: none; } .menu.phone hr { display: none; }
+
+/* selecting chats and messages */
+.sel-bar { position: absolute; inset: 0 0 auto; z-index: 30; display: flex; align-items: center; padding: calc(8px + var(--safe-top)) 4px 6px; min-height: calc(58px + var(--safe-top)); background: var(--surface); animation: fadein .12s; }
+.sel-bar .icon-btn { color: var(--text); } .sel-n { font-size: calc(20px * var(--fs)); font-weight: 500; padding-left: 10px; } .sel-head .icon-btn.on-head { width: 42px; }
+.conv-row { position: relative; } .conv-row.picked, .app.mobile .conv-row.picked { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.pick-tick { position: absolute; left: 52px; bottom: 8px; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; border: 2px solid var(--surface); display: grid; place-items: center; animation: pop .15s; }
+.conv-row, .msg-row { -webkit-touch-callout: none; } @media (pointer: coarse) { .conv-row, .msg-row { -webkit-user-select: none; user-select: none; } }
+.msg-row { position: relative; } .msg-row.picked::before { content: ''; position: absolute; inset: -1px -100vw; background: color-mix(in srgb, var(--accent) 22%, transparent); pointer-events: none; z-index: 1; } .thread { overflow-x: clip; }
+.react-pill { position: absolute; left: 50%; transform: translateX(-50%); z-index: 12; display: flex; gap: 2px; padding: 6px 8px; border-radius: 30px; background: var(--surface); box-shadow: 0 4px 18px rgba(0, 0, 0, .22); animation: pop .16s var(--ease); }
+:root[data-theme='dark'] .react-pill, :root[data-theme='dark'] .menu.phone { background: #1D2428; }
+.react-pill button { width: 42px; height: 42px; font-size: 1.7rem; border-radius: 50%; display: grid; place-items: center; } .react-pill .on { background: var(--chip-on); } .react-pill .more { background: var(--field); color: var(--text-2); }
+.react-pick { height: 320px; display: flex; flex-direction: column; margin: 0 -10px; } .swipe-ico { position: absolute; left: 6px; top: 50%; width: 32px; height: 32px; margin-top: -16px; border-radius: 50%; background: rgba(0, 0, 0, .18); color: #fff; display: grid; place-items: center; }
+
+/* date label floats while its day is on screen */
+.day-group { display: flex; flex-direction: column; gap: 2px; } .day-group > .day-sep { position: sticky; top: -4px; z-index: 3; }
+
+/* hold to record */
+.composer .send-btn { touch-action: none; } .composer.rec.hold { position: relative; align-items: flex-end; } .hold-box { align-items: center; min-height: 48px; gap: 10px; padding: 0 16px; }
+.slide-cancel { margin: 0 auto; display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); } .mic-hold { transition: none; z-index: 2; }
+.lock-hint { position: absolute; right: 13px; bottom: 88px; width: 36px; padding: 10px 0; border-radius: 20px; background: var(--surface); color: var(--text-2); display: grid; justify-items: center; gap: 6px; box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
+.toasts { pointer-events: none; } .toasts button { pointer-events: auto; } @media (max-width: 699px) { .toasts { bottom: calc(96px + var(--safe-bottom)); } }

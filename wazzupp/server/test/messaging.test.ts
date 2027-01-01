@@ -285,7 +285,7 @@ describe('search, drafts, state', () => {
     assert.equal((await b.get('/api/conversations')).body.conversations[0].draft, null);
     await a.patch(`/api/conversations/${conv}/state`, { archived: true, mutedUntil: null });
     await say(b, conv, 'unarchives');
-    assert.equal((await a.get('/api/conversations')).body.conversations[0].archived, false);
+    assert.equal((await a.get('/api/conversations')).body.conversations[0].archived, true, 'archived chats stay archived');
   });
   it('clears a chat for one user only', async () => {
     const a = await newUser(ctx, 'a'); const b = await newUser(ctx, 'b');

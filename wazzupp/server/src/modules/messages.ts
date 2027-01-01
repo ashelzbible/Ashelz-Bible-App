@@ -104,7 +104,6 @@ export async function sendMessage(t: Tx, input: SendInput): Promise<{ message: M
   const memberIds = await activeMemberIds(t, conv.id);
   // Sender has read everything they just sent; new messages un-archive the chat for recipients that are not muting it.
   await t.q(`update conversation_members set last_read_seq = $3, last_delivered_seq = greatest(last_delivered_seq, $3) where conversation_id = $1 and user_id = $2`, [conv.id, input.senderId, seq]);
-  await t.q(`update conversation_members set archived = false, state_version = state_version + 1 where conversation_id = $1 and user_id <> $2 and archived and (muted_until is null or muted_until < now())`, [conv.id, input.senderId]);
 
   const message = (await loadMessage(t, ins.id))!;
   const audience = undelivered ? [input.senderId] : memberIds;

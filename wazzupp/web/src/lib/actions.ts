@@ -1,4 +1,5 @@
 import { announceMusicChanged } from './music.ts';
+import { play } from './sounds.ts';
 import { api, ApiError, setToken, setUnauthorizedHandler } from './api.ts';
 import { getState, resetState, setState, sortConvs, toast } from './store.ts';
 import type { CallHistory, Conv, Me, Msg } from './types.ts';
@@ -159,7 +160,7 @@ function addLocal(convId: string, clientMsgId: string, payload: Record<string, a
 export function sendMessage(convId: string, payload: { kind: string; body?: string; meta?: Record<string, unknown>; mediaId?: string; replyToId?: string | null; mentions?: string[]; _media?: any }, existingClientId?: string) {
   const clientMsgId = existingClientId ?? crypto.randomUUID();
   const { _media, ...wire } = payload;
-  addLocal(convId, clientMsgId, payload);
+  addLocal(convId, clientMsgId, payload); play('sent');
   writeOutbox([...readOutbox().filter((i) => i.clientMsgId !== clientMsgId), { convId, clientMsgId, payload: { ...wire, _media }, createdAt: new Date().toISOString(), tries: 0 }]);
   void flushOutbox();
   return clientMsgId;
@@ -222,7 +223,7 @@ export function applyMessage(m: Msg) {
     const upd: Conv = {
       ...c, lastSeq: Math.max(c.lastSeq, m.seq), lastMessage: m.seq >= (c.lastMessage?.seq ?? 0) ? m : c.lastMessage, lastMessageAt: m.seq >= (c.lastMessage?.seq ?? 0) ? m.createdAt : c.lastMessageAt,
       unread: incoming && !open && !already ? c.unread + 1 : c.unread, unreadMentions: incoming && !open && !already && m.mentions.includes(s.me?.id ?? '') ? c.unreadMentions + 1 : c.unreadMentions,
-      archived: incoming && c.archived && !c.muted ? false : c.archived,
+      archived: c.archived, // archived chats stay archived
     };
     const convs = { ...s.convs, [c.id]: upd };
     return { msgs, convs, convOrder: sortConvs(convs) };
@@ -245,7 +246,8 @@ const groupRefetch: Record<string, ReturnType<typeof setTimeout>> = {};
 export function applyEvent(type: string, p: any) {
   const me = getState().me;
   switch (type) {
-    case 'message.new': applyMessage(p.message); break;
+    case 'message.new': { const known = !!getState().msgs[p.message.conversationId]?.list.some((m: Msg) => m.id === p.message.id); applyMessage(p.message); if (!known && p.message.kind !== 'system' && p.message.senderId !== me?.id && getState().focused && getHash().includes(`/chats/${p.message.conversationId}`) && Date.now() - +new Date(p.message.createdAt) < 15000) play('received'); break; }
+    case 'conversation.deleted': removeConversation(p.conversationId); break;
     case 'message.update': patchMessage(p.message.conversationId, p.message.id, (m) => ({ ...m, ...p.message })); break;
     case 'message.delete': patchMessage(p.conversationId, p.messageId, (m) => ({ ...m, deleted: true, body: '', meta: {}, media: null, pinned: false, reactions: [] })); break;
     case 'message.hide': setState((s) => { const t = s.msgs[p.conversationId]; return t ? { msgs: { ...s.msgs, [p.conversationId]: { ...t, list: t.list.filter((m) => m.id !== p.messageId) } } } : {}; }); break;
@@ -280,6 +282,11 @@ export async function openDirect(userId: string): Promise<string> {
   setState((s) => { const convs = { ...s.convs, [conversation.id]: conversation }; return { convs, convOrder: sortConvs(convs) }; });
   return conversation.id;
 }
+export function removeConversation(convId: string) {
+  setState((s) => { const convs = { ...s.convs }; delete convs[convId]; const msgs = { ...s.msgs }; delete msgs[convId]; return { convs, msgs, convOrder: sortConvs(convs) }; });
+  if (getHash().includes(`/chats/${convId}`)) setHash('#/chats');
+}
+export async function deleteChat(convId: string) { await api.del(`/api/conversations/${convId}`); removeConversation(convId); }
 export async function patchState(convId: string, body: Record<string, unknown>) {
   const r = await api.patch<{ conversation: Conv }>(`/api/conversations/${convId}/state`, body);
   setState((s) => { const convs = { ...s.convs, [convId]: r.conversation }; return { convs, convOrder: sortConvs(convs) }; });
