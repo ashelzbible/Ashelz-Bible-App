@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { bytes, convTitle, lastSeenLabel } from '../lib/format.ts';
 import { go, useLayout } from '../lib/route.ts';
@@ -11,7 +11,7 @@ import { Icon } from '../ui/Icon.tsx';
 import { Confirm, Dialog, useMenu } from '../ui/Overlay.tsx';
 import { Row, Section, Toggle } from '../ui/Misc.tsx';
 import { MediaImage } from './Bubble.tsx';
-import { MediaViewer } from './Viewer.tsx';
+import { MediaViewer, type ViewItem } from './Viewer.tsx';
 
 const DISAPPEAR: Array<[string, number | null]> = [['24 hours', 86400], ['7 days', 604800], ['90 days', 7776000], ['Off', null]];
 
@@ -96,7 +96,7 @@ export function InfoPanel({ conv, members, onClose, embedded }: { conv: Conv; me
 
         <div className="info-card danger-zone">
           {!isGroup && conv.other ? <>
-            <button className="info-row" onClick={async () => { if (isContact) await guard(api.del(`/api/contacts/${conv.other!.id}`)); else await guard(api.put(`/api/contacts/${conv.other!.id}`, {})); await loadContacts(); toast(isContact ? 'Removed from contacts' : 'Added to contacts'); }}><Icon name={isContact ? 'user' : 'user-plus'} size={20} /><span className="grow">{isContact ? 'Remove from contacts' : 'Add to contacts'}</span></button>
+            <button className="info-row" onClick={async () => { if (isContact) await guard(api.del(`/api/contacts/${conv.other!.id}`)); else await guard(api.put(`/api/contacts/${conv.other!.id}`, {})); await Promise.allSettled([loadContacts(), refreshConversation(conv.id)]); toast(isContact ? 'Removed from contacts' : 'Added to contacts'); }}><Icon name={isContact ? 'user' : 'user-plus'} size={20} /><span className="grow">{isContact ? 'Remove from contacts' : 'Add to contacts'}</span></button>
             <button className="info-row danger" onClick={() => conv.other!.blockedByMe ? guard(api.del(`/api/blocks/${conv.other!.id}`).then(() => refreshConversation(conv.id))) : setDlg('block')}><Icon name="ban" size={20} /><span className="grow">{conv.other.blockedByMe ? `Unblock ${conv.other.displayName}` : `Block ${conv.other.displayName}`}</span></button>
             <button className="info-row danger" onClick={async () => { await guard(api.post('/api/reports', { userId: conv.other!.id, reason: 'abuse' })); toast('Report sent'); }}><Icon name="flag" size={20} /><span className="grow">Report contact</span></button>
           </> : <button className="info-row danger" onClick={() => setDlg('leave')}><Icon name="logout" size={20} /><span className="grow">{conv.kind === 'channel' ? 'Unsubscribe' : 'Exit group'}</span></button>}
@@ -120,7 +120,9 @@ function Thumb({ id, onClick }: { id: string; onClick: () => void }) { const m =
 
 function Gallery({ convId, tab, setTab, onBack, embedded }: { convId: string; tab: 'media' | 'docs' | 'links'; setTab: (t: 'media' | 'docs' | 'links') => void; onBack: () => void; embedded: boolean }) {
   const [items, setItems] = useState<any[] | null>(null);
-  const [viewer, setViewer] = useState<Msg | null>(null);
+  const [viewer, setViewer] = useState<string | null>(null);
+  const shots = useMemo<ViewItem[]>(() => (tab === 'media' ? [...(items ?? [])].reverse().map((it) => { const m = getState().msgs[convId]?.list.find((x) => x.id === it.messageId); return { id: it.messageId, createdAt: it.createdAt, body: m?.body ?? '', senderId: it.senderId, media: it.media }; }) : []), [items, tab, convId]);
+  const shown = shots.find((x) => x.id === viewer);
   useEffect(() => {
     setItems(null);
     const kinds = tab === 'media' ? ['image', 'video'] : tab === 'docs' ? ['document', 'audio'] : ['links'];
@@ -133,12 +135,12 @@ function Gallery({ convId, tab, setTab, onBack, embedded }: { convId: string; ta
       <div className="info-scroll">
         {!items ? <div className="spinner" style={{ margin: 24 }} /> : !items.length ? <div className="empty"><p>Nothing shared yet</p></div>
           : tab === 'media' ? <div className="grid-media">{items.map((it) => it.media.kind === 'image'
-            ? <MediaImage key={it.messageId} id={it.media.id} w={1} h={1} alt={it.media.name ?? 'Photo'} onOpen={() => { const m = getState().msgs[convId]?.list.find((x) => x.id === it.messageId); if (m) setViewer(m); else toast('Open the chat and scroll to view this photo'); }} />
+            ? <MediaImage key={it.messageId} id={it.media.id} w={1} h={1} alt={it.media.name ?? 'Photo'} onOpen={() => setViewer(it.messageId)} />
             : <VideoTile key={it.messageId} id={it.media.id} />)}</div>
           : tab === 'docs' ? <ul>{items.map((it) => <DocRow key={it.messageId} it={it} />)}</ul>
           : <ul>{items.map((it) => it.urls.map((u: string) => <li key={it.messageId + u}><a className="link-row" href={u} target="_blank" rel="noopener noreferrer nofollow"><Icon name="link" size={18} /><span className="truncate">{u}</span></a></li>))}</ul>}
       </div>
-      {viewer ? <MediaViewer convId={convId} start={viewer} onClose={() => setViewer(null)} /> : null}
+      {shown ? <MediaViewer convId={convId} start={shown} items={shots} onClose={() => setViewer(null)} /> : null}
     </aside>
   );
 }

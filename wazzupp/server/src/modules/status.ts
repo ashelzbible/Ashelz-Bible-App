@@ -52,7 +52,7 @@ export async function statusRoutes(app: FastifyInstance) {
       if (!au || au.owner_id !== me || au.kind !== 'audio') throw badRequest('invalid_audio');
     }
     const ttl = Math.min(config.statusTtlSeconds, (settings.statusTtlHours ?? 24) * 3600);
-    const id = await tx(async (t) => {
+    const posted = await tx(async (t) => {
       const r = await t.one(
         `insert into status_updates(user_id, kind, body, caption, background, font, audio_media_id, audio_title, audio_url, audio_art, audio_credit, media_id, audience, audience_ids, expires_at, allow_sharing)
          values ($1,$2,$3,$4,$5,$11,$12,$13,$14,$15,$16,$6,$7,$8, now() + ($9 || ' seconds')::interval, $10) returning id`,
@@ -60,10 +60,10 @@ export async function statusRoutes(app: FastifyInstance) {
       const viewers = (await t.q(`select c.contact_id id from contacts c where c.owner_id = $1 and not exists(select 1 from blocks b where (b.blocker_id = $1 and b.blocked_id = c.contact_id) or (b.blocker_id = c.contact_id and b.blocked_id = $1))`, [me])).rows.map((x) => x.id as string);
       const aud = audience === 'only' ? audienceIds : audience === 'except' ? viewers.filter((v) => !audienceIds.includes(v)) : viewers;
       t.emit([me, ...aud], 'status.new', { statusId: r.id, userId: me });
-      return r.id as string;
+      return { id: r.id as string, audienceSize: aud.length };
     });
     reply.code(201);
-    return { id };
+    return posted;
   });
 
   // Feed: active statuses from others that I am allowed to see, grouped by author, with whether I viewed each.

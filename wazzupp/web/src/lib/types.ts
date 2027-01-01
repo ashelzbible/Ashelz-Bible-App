@@ -17,9 +17,9 @@ export interface Msg {
   media: MediaInfo | null; replyTo: { id: string; senderId: string | null; kind: string; body: string; deleted: boolean } | null; forwarded: boolean; mentions: string[];
   createdAt: string; editedAt: string | null; deleted: boolean; expiresAt: string | null; pinned: boolean;
   status?: 'sending' | 'queued' | 'failed' | 'sent' | 'delivered' | 'read'; reactions?: Reaction[]; starred?: boolean; votes?: Array<{ userId: string; option: number }>;
-  local?: boolean; undelivered?: boolean; senderName?: string | null;
+  local?: boolean; undelivered?: boolean; viewOnce?: { opened: boolean }; senderName?: string | null;
 }
-export interface Other { id: string; username: string; displayName: string; avatarMediaId: string | null; statusText: string | null; lastSeenAt: string | null; blockedByMe: boolean }
+export interface Other { id: string; username: string; displayName: string; avatarMediaId: string | null; statusText: string | null; lastSeenAt: string | null; blockedByMe: boolean; isContact?: boolean }
 export interface Conv {
   id: string; kind: 'direct' | 'group' | 'channel' | 'announcement'; title: string | null; description: string; avatarMediaId: string | null; announceOnly: boolean;
   membersCanEditInfo: boolean; membersCanInvite: boolean; disappearingSeconds: number | null; communityId: string | null; isPublic: boolean; lastSeq: number; memberCount: number;

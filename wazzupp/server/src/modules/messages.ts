@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { one, q, tx, pool } from '../db/pool.ts';
 import type { Tx } from '../db/pool.ts';
 import { authenticateVerified, parse } from '../lib/http.ts';
-import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../lib/errors.ts';
+import { storage } from '../lib/storage.ts';
 import { rateLimit } from '../lib/ratelimit.ts';
 import { activeMemberIds, canPost, isMasked, isStaffRole, loadMessage, maskMsg, MESSAGE_COLS, MESSAGE_JOINS, otherWatermarks, requireMember, statusFor, toMessage } from '../lib/conv.ts';
 import type { MessageDTO } from '../lib/conv.ts';
@@ -36,7 +37,7 @@ async function emitMessage(t: Tx, kind: string, memberIds: string[], type: strin
 
 export interface SendInput {
   conversationId: string; senderId: string; deviceId: string | null; clientMsgId: string; kind: (typeof KINDS)[number] | 'system';
-  body?: string; meta?: Record<string, any>; mediaId?: string | null; replyToId?: string | null; mentions?: string[]; forwarded?: boolean; trustedMedia?: boolean; system?: boolean;
+  body?: string; meta?: Record<string, any>; mediaId?: string | null; replyToId?: string | null; mentions?: string[]; forwarded?: boolean; trustedMedia?: boolean; system?: boolean; viewOnce?: boolean;
 }
 
 /**
@@ -72,6 +73,13 @@ export async function sendMessage(t: Tx, input: SendInput): Promise<{ message: M
   if (ms) { const r = ms.safeParse(meta); if (!r.success) throw badRequest('invalid_meta', r.error.issues.map((i) => i.message).join('; ')); meta = r.data; }
   else if (!input.system && Object.keys(meta).length) meta = {};
 
+  const viewOnce = !!input.viewOnce;
+  if (viewOnce) {
+    if (input.kind !== 'image' && input.kind !== 'video') throw badRequest('view_once_media', 'Only photos and videos can be sent as view once');
+    if (conv.kind !== 'direct' && conv.kind !== 'group') throw badRequest('view_once_chat', 'View once works in chats and groups');
+    if (body) meta = { ...meta, caption: body }; // kept out of `body` so it never reaches previews, search or notifications
+  }
+
   let mediaId: string | null = null;
   if (MEDIA_KINDS.has(input.kind)) {
     if (!input.mediaId) throw badRequest('media_required');
@@ -97,9 +105,9 @@ export async function sendMessage(t: Tx, input: SendInput): Promise<{ message: M
   const seq = (await t.one(`update conversations set last_seq = last_seq + 1, last_message_at = now() where id = $1 returning last_seq`, [conv.id])).last_seq as number;
   const expires = conv.disappearing_seconds ? new Date(Date.now() + conv.disappearing_seconds * 1000) : null;
   const ins = await t.one(
-    `insert into messages(conversation_id, seq, sender_id, sender_device_id, client_msg_id, kind, body, meta, media_id, reply_to_id, forwarded, mentions, expires_at, undelivered)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) returning id`,
-    [conv.id, seq, input.system ? null : input.senderId, input.deviceId, input.clientMsgId, input.kind, body, JSON.stringify(meta), mediaId, replyTo, !!input.forwarded, mentions, expires, undelivered]);
+    `insert into messages(conversation_id, seq, sender_id, sender_device_id, client_msg_id, kind, body, meta, media_id, reply_to_id, forwarded, mentions, expires_at, undelivered, view_once)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) returning id`,
+    [conv.id, seq, input.system ? null : input.senderId, input.deviceId, input.clientMsgId, input.kind, viewOnce ? '' : body, JSON.stringify(meta), mediaId, replyTo, !!input.forwarded, mentions, expires, undelivered, viewOnce]);
 
   const memberIds = await activeMemberIds(t, conv.id);
   // Sender has read everything they just sent; new messages un-archive the chat for recipients that are not muting it.
@@ -114,7 +122,7 @@ export async function sendMessage(t: Tx, input: SendInput): Promise<{ message: M
     const senderRow = await t.one(`select display_name from user_profiles where user_id = $1`, [input.senderId]);
     t.afterCommit.push(() => notifyNewMessage({
       conversationId: conv.id, kind: input.kind, title: conv.title, convKind: conv.kind, messageId: message.id, senderId: input.senderId,
-      senderName: senderRow?.display_name ?? 'Someone', text: body, msgKind: input.kind, mentions, recipients,
+      senderName: senderRow?.display_name ?? 'Someone', text: viewOnce ? '' : body, msgKind: input.kind, mentions, recipients,
     }));
   }
   return { message, created: true };
@@ -128,6 +136,7 @@ const sendSchema = z.object({
   mediaId: z.string().uuid().nullish(),
   replyToId: z.string().uuid().nullish(),
   mentions: z.array(z.string().uuid()).max(50).optional(),
+  viewOnce: z.boolean().optional(),
 });
 
 async function loadForAction(t: Tx, messageId: string, userId: string) {
@@ -161,6 +170,7 @@ export async function messageRoutes(app: FastifyInstance) {
       `select ${MESSAGE_COLS},
               coalesce((select json_agg(json_build_object('userId', x.user_id, 'emoji', x.emoji)) from message_reactions x where x.message_id = m.id), '[]') reactions,
               exists(select 1 from message_stars s where s.message_id = m.id and s.user_id = $2) starred,
+              m.view_once and exists(select 1 from view_once_opens o where o.message_id = m.id and o.user_id = $2 and o.delivered) i_opened,
               case when m.kind = 'poll' then coalesce((select json_agg(json_build_object('userId', v.user_id, 'option', v.option_idx)) from poll_votes v where v.message_id = m.id), '[]') end votes
          from messages m ${MESSAGE_JOINS}
         where m.conversation_id = $1 and m.seq > $3 ${range}
@@ -174,6 +184,7 @@ export async function messageRoutes(app: FastifyInstance) {
     const w = await otherWatermarks(pool, id, me);
     const messages = page.map((r) => {
       const dto = isMasked(conv) ? maskMsg(toMessage(r)) : toMessage(r);
+      if (r.i_opened && dto.viewOnce) dto.viewOnce = { opened: true };
       return { ...dto, reactions: r.reactions, starred: r.starred, votes: r.votes ?? undefined, ...(dto.senderId === me ? { status: statusFor(dto, w) } : {}) };
     });
     return { messages, hasMore, watermarks: w };
@@ -188,6 +199,7 @@ export async function messageRoutes(app: FastifyInstance) {
       if (m.sender_id !== req.auth.userId) throw forbidden('not_sender');
       if (m.deleted_for_all_at) throw conflict('message_deleted');
       if (!['text', 'image', 'video', 'document'].includes(m.kind)) throw badRequest('not_editable');
+      if (m.view_once) throw badRequest('not_editable');
       if (Date.now() - m.created_at.getTime() > config.editWindowSeconds * 1000) throw forbidden('edit_window_closed');
       if (m.body === body) return { message: await loadMessage(t, id) };
       await t.q(`insert into message_edits(message_id, old_body) values ($1,$2)`, [id, m.body]);
@@ -196,6 +208,43 @@ export async function messageRoutes(app: FastifyInstance) {
       await emitMessage(t, conv.kind, await activeMemberIds(t, conv.id), 'message.update', message);
       return { message };
     });
+  });
+
+  // Hands over a view-once photo or video, one time per person. The claim is taken first, so two taps or two devices cannot both open it,
+  // and given back if the download breaks off. When every recipient has opened it the file itself is deleted.
+  app.post('/api/messages/:id/open', { preHandler: authenticateVerified }, async (req, reply) => {
+    const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
+    const me = req.auth.userId;
+    const a = await tx(async (t) => {
+      const { m, conv } = await loadForAction(t, id, me);
+      if (!m.view_once || m.deleted_for_all_at || m.undelivered || m.seq <= conv.first_visible_seq || (m.expires_at && m.expires_at <= new Date())) throw notFound('message_not_found');
+      if (m.sender_id === me) throw forbidden('own_view_once', 'You cannot open a view once message you sent');
+      const claimed = m.media_id && await t.one(`insert into view_once_opens(message_id, user_id) values ($1,$2)
+        on conflict (message_id, user_id) do update set opened_at = now() where not view_once_opens.delivered and view_once_opens.opened_at < now() - interval '5 minutes' returning opened_at`, [id, me]);
+      if (!claimed) throw new HttpError(410, 'already_opened', 'You already opened this');
+      const f = await t.one(`select mime, storage_key from media_assets where id = $1 and deleted_at is null`, [m.media_id]);
+      if (!f) throw new HttpError(410, 'already_opened', 'This is no longer available');
+      return { mime: f.mime as string, key: f.storage_key as string, caption: String(m.meta?.caption ?? ''), conv: conv.id as string, sender: m.sender_id as string };
+    });
+    const done = async (ok: boolean) => {
+      if (!ok) { await q(`delete from view_once_opens where message_id = $1 and user_id = $2 and not delivered`, [id, me]); return; }
+      await tx(async (t) => {
+        await t.q(`update view_once_opens set delivered = true where message_id = $1 and user_id = $2`, [id, me]);
+        t.emit([me], 'message.opened', { conversationId: a.conv, messageId: id });
+        const gone = await t.one(
+          `update messages m set media_id = null, meta = m.meta - 'caption' from messages o where m.id = $1 and o.id = m.id and m.media_id is not null and not exists (
+             select 1 from conversation_members cm where cm.conversation_id = m.conversation_id and cm.user_id <> m.sender_id and cm.left_at is null and not cm.removed
+                and not exists (select 1 from view_once_opens v where v.message_id = m.id and v.user_id = cm.user_id and v.delivered)) returning o.media_id`, [id]);
+        if (!gone) return;
+        t.emit([a.sender], 'message.opened', { conversationId: a.conv, messageId: id });
+        t.afterCommit.push(() => removeMediaIfUnreferenced(gone.media_id));
+      });
+    };
+    let size: number;
+    try { size = await storage.size(a.key); } catch (e) { await done(false); throw e; }
+    reply.raw.once('close', () => { void done(reply.raw.writableFinished).catch((e) => req.log.error(e)); });
+    reply.header('Content-Type', a.mime).header('Content-Length', size).header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff').header('Content-Security-Policy', "default-src 'none'; sandbox").header('X-Caption', encodeURIComponent(a.caption));
+    return reply.send(storage.open(a.key));
   });
 
   app.get('/api/messages/:id/edits', { preHandler: authenticateVerified }, async (req) => {
@@ -250,7 +299,8 @@ export async function messageRoutes(app: FastifyInstance) {
     const { id } = parse(z.object({ id: z.string().uuid() }), req.params);
     const { starred } = parse(z.object({ starred: z.boolean() }), req.body);
     return tx(async (t) => {
-      const { conv } = await loadForAction(t, id, req.auth.userId);
+      const { m, conv } = await loadForAction(t, id, req.auth.userId);
+      if (starred && m.view_once) throw badRequest('view_once', 'View once messages cannot be starred');
       if (starred) await t.q(`insert into message_stars(message_id, user_id) values ($1,$2) on conflict do nothing`, [id, req.auth.userId]);
       else await t.q(`delete from message_stars where message_id = $1 and user_id = $2`, [id, req.auth.userId]);
       t.emit([req.auth.userId], 'message.star', { conversationId: conv.id, messageId: id, starred });
@@ -322,7 +372,7 @@ export async function messageRoutes(app: FastifyInstance) {
     for (const target of conversationIds) {
       const r = await tx(async (t) => {
         const { m } = await loadForAction(t, id, req.auth.userId);
-        if (m.deleted_for_all_at || ['system', 'poll'].includes(m.kind)) throw badRequest('not_forwardable');
+        if (m.deleted_for_all_at || m.view_once || ['system', 'poll'].includes(m.kind)) throw badRequest('not_forwardable');
         if (m.undelivered && m.sender_id !== req.auth.userId) throw notFound('message_not_found');
         return sendMessage(t, {
           conversationId: target, senderId: req.auth.userId, deviceId: req.auth.deviceId, clientMsgId: `fwd-${randomUUID()}`, kind: m.kind,

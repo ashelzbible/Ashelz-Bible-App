@@ -114,7 +114,7 @@ export function mergeList(a: Msg[], b: Msg[]): Msg[] {
   for (const m of [...a, ...b]) {
     const dupId = byClient.get(m.clientMsgId);
     if (dupId && dupId !== m.id) { if (m.local) continue; byId.delete(dupId); }
-    byId.set(m.id, { ...byId.get(m.id), ...m });
+    const was = byId.get(m.id); byId.set(m.id, { ...was, ...m, ...(was?.viewOnce?.opened && m.viewOnce ? { viewOnce: was.viewOnce } : {}) });
     byClient.set(m.clientMsgId, m.id);
   }
   return [...byId.values()].sort((x, y) => rank(x) - rank(y) || +new Date(x.createdAt) - +new Date(y.createdAt));
@@ -151,13 +151,14 @@ function addLocal(convId: string, clientMsgId: string, payload: Record<string, a
   const reply = payload.replyToId ? getState().msgs[convId]?.list.find((m) => m.id === payload.replyToId) : null;
   const local: Msg = {
     id: `local-${clientMsgId}`, conversationId: convId, seq: 0, senderId: me.id, clientMsgId, kind: payload.kind, body: payload.body ?? '', meta: payload.meta ?? {},
-    media: payload._media ?? null, replyTo: reply ? { id: reply.id, senderId: reply.senderId, kind: reply.kind, body: reply.body.slice(0, 140), deleted: reply.deleted } : null,
+    ...(payload.viewOnce ? { viewOnce: { opened: false }, body: '' } : {}),
+    media: payload.viewOnce ? null : payload._media ?? null, replyTo: reply ? { id: reply.id, senderId: reply.senderId, kind: reply.kind, body: reply.body.slice(0, 140), deleted: reply.deleted } : null,
     forwarded: false, mentions: payload.mentions ?? [], createdAt, editedAt: null, deleted: false, expiresAt: null, pinned: false, status, local: true, reactions: [],
   };
   setState((s) => { const t = s.msgs[convId] ?? { list: [], hasMore: false, loaded: true, loadingOlder: false }; return { msgs: { ...s.msgs, [convId]: { ...t, list: mergeList(t.list, [local]) } } }; });
 }
 
-export function sendMessage(convId: string, payload: { kind: string; body?: string; meta?: Record<string, unknown>; mediaId?: string; replyToId?: string | null; mentions?: string[]; _media?: any }, existingClientId?: string) {
+export function sendMessage(convId: string, payload: { kind: string; body?: string; meta?: Record<string, unknown>; mediaId?: string; replyToId?: string | null; mentions?: string[]; viewOnce?: boolean; _media?: any }, existingClientId?: string) {
   const clientMsgId = existingClientId ?? crypto.randomUUID();
   const { _media, ...wire } = payload;
   addLocal(convId, clientMsgId, payload); play('sent');
@@ -248,7 +249,8 @@ export function applyEvent(type: string, p: any) {
   switch (type) {
     case 'message.new': { const known = !!getState().msgs[p.message.conversationId]?.list.some((m: Msg) => m.id === p.message.id); applyMessage(p.message); if (!known && p.message.kind !== 'system' && p.message.senderId !== me?.id && getState().focused && getHash().includes(`/chats/${p.message.conversationId}`) && Date.now() - +new Date(p.message.createdAt) < 15000) play('received'); break; }
     case 'conversation.deleted': removeConversation(p.conversationId); break;
-    case 'message.update': patchMessage(p.message.conversationId, p.message.id, (m) => ({ ...m, ...p.message })); break;
+    case 'message.update': patchMessage(p.message.conversationId, p.message.id, (m) => ({ ...m, ...p.message, ...(m.viewOnce?.opened ? { viewOnce: m.viewOnce } : {}) })); break;
+    case 'message.opened': markOpened(p.conversationId, p.messageId); break;
     case 'message.delete': patchMessage(p.conversationId, p.messageId, (m) => ({ ...m, deleted: true, body: '', meta: {}, media: null, pinned: false, reactions: [] })); break;
     case 'message.hide': setState((s) => { const t = s.msgs[p.conversationId]; return t ? { msgs: { ...s.msgs, [p.conversationId]: { ...t, list: t.list.filter((m) => m.id !== p.messageId) } } } : {}; }); break;
     case 'message.reactions': patchMessage(p.conversationId, p.messageId, (m) => ({ ...m, reactions: p.reactions })); break;
@@ -282,6 +284,7 @@ export async function openDirect(userId: string): Promise<string> {
   setState((s) => { const convs = { ...s.convs, [conversation.id]: conversation }; return { convs, convOrder: sortConvs(convs) }; });
   return conversation.id;
 }
+export function markOpened(convId: string, id: string) { patchMessage(convId, id, (m) => (m.viewOnce ? { ...m, viewOnce: { opened: true } } : m)); }
 export function removeConversation(convId: string) {
   setState((s) => { const convs = { ...s.convs }; delete convs[convId]; const msgs = { ...s.msgs }; delete msgs[convId]; return { convs, msgs, convOrder: sortConvs(convs) }; });
   if (getHash().includes(`/chats/${convId}`)) setHash('#/chats');

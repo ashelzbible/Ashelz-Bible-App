@@ -7,7 +7,7 @@ import { getHash } from '../lib/nav.ts';
 import { getState, toast, useStore } from '../lib/store.ts';
 import type { Conv, Member, Msg } from '../lib/types.ts';
 import { useBackClose } from '../lib/backclose.ts';
-import { deleteChat, discardLocal, guard, loadMessages, markRead, patchState, retryMessage, refreshConversation } from '../lib/actions.ts';
+import { deleteChat, discardLocal, guard, loadContacts, loadMessages, markRead, patchState, retryMessage, refreshConversation } from '../lib/actions.ts';
 import { startCall } from '../lib/rtc.ts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
@@ -17,7 +17,7 @@ import { Composer } from './Composer.tsx';
 import { ForwardDialog, MuteDialog, ReactionsDialog } from './Dialogs.tsx';
 import { EmojiTab } from './Emoji.tsx';
 import { InfoPanel } from './InfoPanel.tsx';
-import { MediaViewer } from './Viewer.tsx';
+import { MediaViewer, ViewOnceViewer, type ViewItem } from './Viewer.tsx';
 import { useMedia } from '../lib/mediaCache.ts';
 
 function useMembers(conv: Conv | undefined) {
@@ -43,6 +43,7 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
   const [reply, setReply] = useState<Msg | null>(null);
   const [editing, setEditing] = useState<Msg | null>(null);
   const [fwd, setFwd] = useState<Msg[] | null>(null);
+  const [hideAdd, setHideAdd] = useState(() => localStorage.getItem(`wz.noadd.${id}`) === '1');
   const [sel, setSel] = useState<Set<string> | null>(null); const [bar, setBar] = useState<string | null>(null); // selected messages; the one being held
   const [who, setWho] = useState<string | null>(null); const [pickFor, setPickFor] = useState<Msg | null>(null); const [muting, setMuting] = useState(false); const [ask, setAsk] = useState<null | 'clear' | 'delete'>(null);
   const [viewer, setViewer] = useState<Msg | null>(null);
@@ -124,10 +125,10 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
     const items: Array<{ label: string; icon?: IconName; onClick?: () => void; danger?: boolean; hidden?: boolean; divider?: boolean }> = [
       { label: 'Reply', icon: 'reply', onClick: () => setReply(m) },
       { label: 'Copy', icon: 'copy', hidden: !m.body, onClick: () => navigator.clipboard?.writeText(m.body).then(() => toast('Copied')) },
-      { label: 'Forward', icon: 'forward', hidden: m.kind === 'poll', onClick: () => setFwd([m]) },
-      { label: m.starred ? 'Remove star' : 'Star', icon: 'star', onClick: () => void guard(api.put(`/api/messages/${m.id}/star`, { starred: !m.starred })) },
+      { label: 'Forward', icon: 'forward', hidden: m.kind === 'poll' || !!m.viewOnce, onClick: () => setFwd([m]) },
+      { label: m.starred ? 'Remove star' : 'Star', icon: 'star', hidden: !!m.viewOnce, onClick: () => void guard(api.put(`/api/messages/${m.id}/star`, { starred: !m.starred })) },
       { label: m.pinned ? 'Unpin' : 'Pin', icon: 'pin', hidden: c?.kind !== 'direct' && !staff, onClick: () => void guard(api.put(`/api/messages/${m.id}/pin`, { pinned: !m.pinned })) },
-      { label: 'Edit', icon: 'edit', hidden: !(mine && ['text', 'image', 'video', 'document'].includes(m.kind)) || Date.now() - +new Date(m.createdAt) > 15 * 60000, onClick: () => setEditing(m) },
+      { label: 'Edit', icon: 'edit', hidden: !!m.viewOnce || !(mine && ['text', 'image', 'video', 'document'].includes(m.kind)) || Date.now() - +new Date(m.createdAt) > 15 * 60000, onClick: () => setEditing(m) },
       { label: 'Edit history', icon: 'clock', hidden: !m.editedAt, onClick: () => setHistory(m) },
       { label: 'Select messages', icon: 'check', onClick: () => setSel(new Set([m.id])) },
       { label: 'Report', icon: 'flag', hidden: mine, onClick: () => setReportMsg(m) },
@@ -196,12 +197,12 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
     <header className="conv-head sel-head" role="toolbar" aria-label="Selected messages">
       <button className="icon-btn on-head" onClick={endSel} aria-label="Cancel selection"><Icon name="back" /></button><b className="grow sel-n">{picked.length}</b>
       {one && canPost && !one.deleted ? <button className="icon-btn on-head" onClick={then(() => setReply(one))} aria-label="Reply"><Icon name="reply" /></button> : null}
-      {picked.every((m) => !m.deleted) ? <button className="icon-btn on-head" onClick={then(() => { const on = !picked.every((m) => m.starred); void guard(Promise.all(picked.map((m) => api.put(`/api/messages/${m.id}/star`, { starred: on })))); })} aria-label={picked.every((m) => m.starred) ? 'Remove star' : 'Star'}><Icon name="star" fill={picked.every((m) => m.starred)} /></button> : null}
+      {picked.every((m) => !m.deleted && !m.viewOnce) ? <button className="icon-btn on-head" onClick={then(() => { const on = !picked.every((m) => m.starred); void guard(Promise.all(picked.map((m) => api.put(`/api/messages/${m.id}/star`, { starred: on })))); })} aria-label={picked.every((m) => m.starred) ? 'Remove star' : 'Star'}><Icon name="star" fill={picked.every((m) => m.starred)} /></button> : null}
       <button className="icon-btn on-head" onClick={() => setConfirmDel(picked)} aria-label="Delete"><Icon name="trash" /></button>
-      {picked.every((m) => !m.deleted && m.kind !== 'poll') ? <button className="icon-btn on-head" onClick={() => setFwd(picked)} aria-label="Forward"><Icon name="forward" /></button> : null}
+      {picked.every((m) => !m.deleted && !m.viewOnce && m.kind !== 'poll') ? <button className="icon-btn on-head" onClick={() => setFwd(picked)} aria-label="Forward"><Icon name="forward" /></button> : null}
       <button className="icon-btn on-head" aria-label="More actions" onClick={(e) => headMenu.open([
         { label: 'Copy', icon: 'copy', hidden: !picked.some((m) => m.body), onClick: then(() => void navigator.clipboard?.writeText(picked.filter((m) => m.body).map((m) => (picked.length > 1 ? `[${clock(m.createdAt)}] ${nameOf(m.senderId ?? '')}: ${m.body}` : m.body)).join('\n')).then(() => toast(picked.length > 1 ? `${picked.length} messages copied` : 'Message copied'))) },
-        { label: 'Edit', icon: 'edit', hidden: !one || one.deleted || one.senderId !== me.id || !['text', 'image', 'video', 'document'].includes(one.kind) || Date.now() - +new Date(one.createdAt) > 15 * 60000, onClick: then(() => setEditing(one)) },
+        { label: 'Edit', icon: 'edit', hidden: !one || one.deleted || !!one.viewOnce || one.senderId !== me.id || !['text', 'image', 'video', 'document'].includes(one.kind) || Date.now() - +new Date(one.createdAt) > 15 * 60000, onClick: then(() => setEditing(one)) },
         { label: one?.pinned ? 'Unpin' : 'Pin', icon: 'pin', hidden: !one || one.deleted || (isGroup && !staffHere), onClick: then(() => void guard(api.put(`/api/messages/${one!.id}/pin`, { pinned: !one!.pinned }))) },
         { label: 'Edit history', icon: 'clock', hidden: !one?.editedAt, onClick: then(() => setHistory(one)) },
         { label: 'Report', icon: 'flag', hidden: !one || one.senderId === me.id, onClick: then(() => setReportMsg(one)) },
@@ -240,6 +241,10 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
         onDrop={(e) => { e.preventDefault(); setDropping(false); if (e.dataTransfer.files.length) setDropFiles([...e.dataTransfer.files]); }}>
         {header}
         {pinned.length ? <button className="pin-bar" onClick={() => { scrollTo(pinned[pinned.length - 1].id); }}><Icon name="pin" size={16} /><span className="grow"><b>Pinned message{pinned.length > 1 ? ` (${pinned.length})` : ''}</b><span className="truncate" style={{ display: 'block' }}>{pinned[pinned.length - 1].body || pinned[pinned.length - 1].kind}</span></span></button> : null}
+        {conv.kind === 'direct' && conv.other && conv.other.isContact === false && !blocked && list.length && !hideAdd ? (
+          <div className="add-bar"><span className="grow"><b>{conv.other.displayName}</b> isn’t in your contacts, so they can’t see your status.</span>
+            <button className="btn btn-primary btn-sm" onClick={async () => { await guard(api.put(`/api/contacts/${conv.other!.id}`, {})); await Promise.allSettled([refreshConversation(id), loadContacts()]); toast('Added to contacts'); }}>Add</button>
+            <button className="icon-btn" aria-label="Not now" onClick={() => { localStorage.setItem(`wz.noadd.${id}`, '1'); setHideAdd(true); }}><Icon name="x" size={18} /></button></div>) : null}
         <div className="thread" ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-label="Messages">
           {thread?.loadingOlder ? <div className="older"><span className="spinner" /></div> : null}
           {!thread?.loaded ? <div className="thread-loading"><div className="spinner" /></div> : null}
@@ -269,7 +274,7 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
       {ask === 'delete' ? <Confirm title={`Delete chat with ${title}?`} text="The chat is removed from your list. It comes back if they message you again." confirm="Delete chat" danger onConfirm={async () => { await guard(deleteChat(id)); }} onClose={() => setAsk(null)} /> : null}
       {whoMsg ? <ReactionsDialog msg={whoMsg} nameOf={nameOf} meId={me.id} onRemove={(e) => react(whoMsg, e)} onClose={() => setWho(null)} /> : null}
       {pickFor ? <Dialog title="React" onClose={() => setPickFor(null)} width={420}><div className="react-pick"><EmojiTab q="" onPick={(e) => { react(pickFor, e); setPickFor(null); }} /></div></Dialog> : null}
-      {viewer ? <MediaViewer convId={id} start={viewer} onClose={() => setViewer(null)} /> : null}
+      {viewer?.viewOnce ? <ViewOnceViewer msg={viewer} onClose={() => setViewer(null)} /> : viewer?.media ? <MediaViewer convId={id} start={viewer as ViewItem} onClose={() => setViewer(null)} /> : null}
       {confirmDel ? <DeleteDialog msgs={confirmDel} mine={confirmDel.every((m) => m.senderId === me.id)} staff={isGroup && (conv.role === 'owner' || conv.role === 'admin')} onClose={() => { setConfirmDel(null); endSel(); }} /> : null}
       {history ? <HistoryDialog msg={history} onClose={() => setHistory(null)} /> : null}
       {reportMsg ? <ReportDialog msg={reportMsg} onClose={() => setReportMsg(null)} /> : null}

@@ -98,11 +98,13 @@ describe('browser end to end', () => {
 
   it('uploads an image attachment with a thumbnail that loads through a signed URL', async () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-    await a.page.locator('input[type=file][accept^="image/png"]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png });
+    await a.page.locator('.composer-wrap input[type=file][accept]').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png });
     await a.page.getByLabel('Send', { exact: true }).click();
     const img = b.page.locator('.media-img img').first();
     await img.waitFor({ timeout: 15000 });
     assert.match(await img.getAttribute('src'), /\/api\/media\/.+\/content\?u=.+&e=\d+&t=1&s=/);
+    await a.page.locator('.media-img').last().click(); await a.page.locator('.vw-slide.on img').waitFor(); const b0 = await a.page.locator('.vw-slide.on img').boundingBox(); assert.ok(b0.width > 0 && b0.x >= 0 && b0.y >= 0 && b0.y + b0.height <= 901, 'fits the window');
+    await a.page.mouse.move(720, 450); await a.page.mouse.wheel(0, -400); assert.ok(Number(await a.page.locator('.vw-stage').getAttribute('data-zoom')) > 2, 'wheel zooms'); await a.page.keyboard.press('Escape'); await a.page.locator('.viewer').waitFor({ state: 'detached' });
   });
 
   it('connects a REAL WebRTC video call between two browsers and shows call history', async () => {
@@ -240,6 +242,7 @@ describe('browser end to end', () => {
     // post a photo status through the editor
     await a.page.evaluate(() => { location.hash = '#/status/new/camera'; });
     await a.page.getByLabel('Take photo').click(); await a.page.getByRole('button', { name: /Use photo/ }).click();
+    assert.ok((await a.page.locator('.st-base').boundingBox()).height > 200, 'the photo is visible in the editor');
     await a.page.getByLabel('Caption').fill('From the editor');
     await a.page.getByRole('button', { name: /Filters/ }).click(); await a.page.getByRole('button', { name: 'B&W' }).click();
     await a.page.getByLabel('Post status').click();
@@ -319,6 +322,41 @@ describe('browser end to end', () => {
     // Back from the chat goes to the list even after all those closed layers
     await p.goBack(); await p.locator('.bottom-nav').waitFor(); await p.waitForTimeout(300); await p.locator('.conv-row').first().waitFor();
     assert.deepEqual(errs, []); await ctx.close();
+  });
+
+  it('photos by touch: swipe, pinch, double-tap, pull down; view once opens a single time; a HEIC status reaches a contact', async () => {
+    const mk = async (user) => { const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); const p = await ctx.newPage(); p.setDefaultTimeout(8000); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); await p.goto(BASE); await p.getByLabel('Phone number').fill(user); await p.getByLabel('Password').fill(PW); await p.getByRole('button', { name: 'Sign in', exact: true }).tap(); await p.locator('.conv-row').first().waitFor(); return { ctx, p, errs }; };
+    const [x, y] = await Promise.all([mk('e2e_alice'), mk('e2e_bob')]); const shot = (pg, n) => (process.env.SHOTS ? pg.screenshot({ path: `${process.env.SHOTS}/${n}.png` }) : null);
+    await x.p.locator('.conv-row', { hasText: 'Bob Brown' }).first().tap(); await y.p.locator('.conv-row', { hasText: 'Alice Anderson' }).first().tap();
+    const png = (w, h, colour) => x.p.evaluate(([a, b, c]) => { const k = document.createElement('canvas'); k.width = a; k.height = b; const g = k.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, a, b); g.fillStyle = '#fff'; g.fillRect(a * 0.7, b * 0.2, a * 0.1, a * 0.1); return k.toDataURL('image/png').split(',')[1]; }, [w, h, colour]).then((b) => Buffer.from(b, 'base64'));
+    const files = [['one.png', 1200, 900, '#c33'], ['two.png', 900, 1400, '#383'], ['three.png', 1200, 900, '#33c']];
+    const attach = async (list) => { await x.p.locator('.composer-wrap input[type=file][accept]').first().setInputFiles(list); await x.p.locator('.tray-item').nth(list.length - 1).waitFor(); };
+    const had = await y.p.locator('.media-img').count(); await attach(await Promise.all(files.map(async ([name, w, h, c]) => ({ name, mimeType: 'image/png', buffer: await png(w, h, c) }))));
+    await x.p.getByLabel('Send', { exact: true }).tap(); await y.p.waitForFunction((n) => document.querySelectorAll('.media-img img').length >= n + 3, had);
+    // viewer
+    const cdp = await y.ctx.newCDPSession(y.p); const T = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([px, py], id) => ({ x: px, y: py, id })) });
+    const drag = async (x0, y0, x1, y1) => { await T('touchStart', [[x0, y0]]); for (let i = 1; i <= 6; i++) { await T('touchMove', [[x0 + ((x1 - x0) * i) / 6, y0 + ((y1 - y0) * i) / 6]]); await y.p.waitForTimeout(16); } await T('touchEnd', []); await y.p.waitForTimeout(350); };
+    const zoom = () => y.p.locator('.vw-stage').getAttribute('data-zoom').then(Number); const at = async () => (await y.p.locator('.vw-count').innerText()).split('/').map(Number); const src = () => y.p.locator('.vw-slide.on img').getAttribute('src');
+    await y.p.getByLabel('Open two.png').last().tap(); await y.p.locator('.vw-slide.on img').waitFor(); await y.p.waitForTimeout(300); await shot(y.p, 'v1'); const [n0, total] = await at();
+    await drag(300, 420, 60, 425); assert.deepEqual(await at(), [n0 + 1, total], 'swipe left: next'); const third = await src(); await drag(300, 420, 60, 425); assert.deepEqual(await at(), [n0 + 1, total], 'nothing after the last one');
+    await drag(60, 420, 300, 425); assert.deepEqual(await at(), [n0, total], 'swipe right: back'); assert.notEqual(await src(), third);
+    await T('touchStart', [[175, 420], [215, 420]]); for (let i = 1; i <= 6; i++) { await T('touchMove', [[175 - i * 12, 420], [215 + i * 12, 420]]); await y.p.waitForTimeout(16); } await T('touchEnd', []); await y.p.waitForTimeout(300);
+    const z = await zoom(); assert.ok(z > 3 && z <= 6, `pinch zooms (${z})`); await shot(y.p, 'v2');
+    const tr = () => y.p.locator('.vw-slide.on .vw-zoom').evaluate((e) => e.style.transform); const before = await tr(); await drag(200, 420, 120, 380); assert.notEqual(await tr(), before, 'drag looks around'); assert.deepEqual(await at(), [n0, total], 'without changing photo');
+    const tap2 = async () => { for (let i = 0; i < 2; i++) { await T('touchStart', [[195, 420]]); await T('touchEnd', []); await y.p.waitForTimeout(60); } await y.p.waitForTimeout(300); };
+    await tap2(); assert.equal(await zoom(), 1, 'double tap: back to normal'); await tap2(); assert.equal(await zoom(), 2.5, 'double tap: zoom in'); await tap2();
+    await drag(195, 300, 200, 560); await y.p.locator('.viewer').waitFor({ state: 'detached' }); await y.p.locator('.conv-head').waitFor();
+    // view once
+    await attach([{ name: 'secret.png', mimeType: 'image/png', buffer: await png(800, 600, '#808') }]); await x.p.getByLabel('View once').tap(); await shot(x.p, 'v3'); await x.p.getByLabel('Message', { exact: true }).fill('only you'); await x.p.getByLabel('Send', { exact: true }).tap();
+    const once = y.p.getByRole('button', { name: 'View once photo' }); await once.waitFor(); await shot(y.p, 'v4'); await once.tap(); await y.p.getByText('only you').waitFor(); await y.p.locator('.vw-slide.on img').waitFor(); await shot(y.p, 'v5');
+    await y.p.goBack(); await y.p.locator('.viewer').waitFor({ state: 'detached' }); const gone = y.p.getByRole('button', { name: 'Photo, opened' }); await gone.waitFor(); await gone.tap(); assert.equal(await y.p.locator('.viewer').count(), 0);
+    await x.p.getByRole('button', { name: 'Photo, opened' }).waitFor(); await y.p.reload(); await y.p.getByRole('button', { name: 'Photo, opened' }).waitFor();
+    // status from a phone photo in HEIC format, seen by the person Alice looked up in New chat
+    await x.p.evaluate(() => { location.hash = '#/status'; }); await x.p.getByLabel('Add photo or video status').tap(); const [fc] = await Promise.all([x.p.waitForEvent('filechooser'), x.p.getByLabel('Choose from gallery').tap()]); await fc.setFiles(new URL('./photo.heic', import.meta.url).pathname);
+    await x.p.getByLabel('Caption').fill('From my iPhone'); await shot(x.p, 'v6');
+    const seen = await x.p.evaluate(() => { const c = document.querySelector('.st-base'); const r = c.getBoundingClientRect(); return { w: r.width, h: r.height, px: [...c.getContext('2d').getImageData(c.width >> 2, c.height >> 2, 1, 1).data] }; });
+    assert.ok(seen.w > 250 && Math.abs(seen.w / seen.h - 4 / 3) < 0.05, `the photo is visible while editing (${JSON.stringify(seen)})`); assert.ok(seen.px[0] > 200 && seen.px[2] < 90, 'and it is the right picture'); await x.p.getByLabel('Post status').tap(); await x.p.getByText('Status posted', { exact: true }).waitFor(); await y.p.evaluate(() => { location.hash = '#/status'; }); await y.p.locator('.conv-row', { hasText: 'Alice Anderson' }).first().waitFor();
+    assert.deepEqual([...x.errs, ...y.errs], []); await x.ctx.close(); await y.ctx.close();
   });
 
   it('has no horizontal overflow or clipped layout at phone, tablet and desktop sizes', async () => {

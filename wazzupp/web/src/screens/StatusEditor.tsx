@@ -4,6 +4,8 @@ import { api, uploadWithProgress } from '../lib/api.ts';
 import { duration } from '../lib/format.ts';
 import { getState, toast, useStore } from '../lib/store.ts';
 import { loadStatus, toastError } from '../lib/actions.ts';
+import { useBackClose } from '../lib/backclose.ts';
+import { isVideo as isVideoFile, readablePhoto, tooBig } from '../lib/photo.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { Dialog } from '../ui/Overlay.tsx';
 import { CameraCapture } from './Camera.tsx';
@@ -25,7 +27,20 @@ export function StatusCreate({ onClose, presetFile, startText }: { onClose: () =
   const [aud, setAud] = useState<{ kind: Aud; ids: string[] }>(() => { const p = getState().me!.settings.privacy; return { kind: p.statusAudience as Aud, ids: ((p.statusAudience === 'except' ? p.statusExcept : p.statusOnly) ?? []) as string[] }; });
   const [pickAud, setPickAud] = useState(false);
 
-  const post = async (body: Record<string, unknown>) => { await api.post('/api/status', { audience: aud.kind, audienceIds: aud.ids, ...body }); await loadStatus(); toast('Status posted'); onClose(); };
+  const post = async (body: Record<string, unknown>) => { 
+    const r = await api.post('/api/status', { audience: aud.kind, audienceIds: aud.ids, ...body });
+    await loadStatus().catch(() => {}); // it is posted either way: failing to refresh the list must not look like a failed post
+    if (r?.audienceSize === 0) toast('Status posted, but you have no contacts to see it yet. Find people with New chat.'); else toast('Status posted');
+    onClose();
+  };
+  /** Checks a picked file and converts phone formats before the editor opens, so a problem shows up here and not after "Send". */
+  const [opening, setOpening] = useState(false);
+  const take = async (f: File) => {
+    setOpening(true);
+    try { const video = isVideoFile(f); const ready = video ? f : await readablePhoto(f); const big = video ? tooBig(f, 'video') : null; if (big) { toast(big, 'error'); return; } setFile(ready); }
+    catch (e: any) { toast(e.message, 'error'); } finally { setOpening(false); }
+  };
+  useBackClose(() => (file ? setFile(null) : onClose()), !!file || view !== 'cam');
   const audLabel = aud.kind === 'contacts' ? 'Status (Contacts)' : aud.kind === 'except' ? `Status (Contacts except ${aud.ids.length})` : `Status (Only ${aud.ids.length})`;
   const chip = <button className="st-aud" onClick={() => setPickAud(true)} aria-label={`Who can see this: ${audLabel}`}><Icon name="updates" size={18} />{audLabel}<span className="plus">+</span></button>;
   const tabs = (cur: string) => (
@@ -35,10 +50,11 @@ export function StatusCreate({ onClose, presetFile, startText }: { onClose: () =
     </div>);
 
   let body;
-  if (file) body = <MediaEditor file={file} chip={chip} onBack={() => setFile(null)} onReplace={setFile} post={post} onClose={onClose} />;
+  if (file) body = <MediaEditor file={file} chip={chip} onBack={() => setFile(null)} onReplace={(f) => void take(f)} post={post} onClose={onClose} />;
   else if (view === 'text') body = <TextStatus chip={chip} tabs={tabs('text')} post={post} onClose={onClose} />;
   else if (view === 'voice') body = <VoiceStatus chip={chip} tabs={tabs('voice')} post={post} onClose={onClose} />;
-  else return <CameraCapture key={camMode} initialMode={camMode} onSwitch={(t) => setView(t)} onClose={onClose} onCapture={(f) => setFile(f)} />;
+  else if (opening) body = <div className="st-opening"><span className="spinner" style={{ borderTopColor: '#fff' }} />Opening photo…</div>;
+  else return <CameraCapture key={camMode} initialMode={camMode} onSwitch={(t) => setView(t)} onClose={onClose} onCapture={(f) => void take(f)} />;
   return <>{createPortal(<div className="st-edit" role="dialog" aria-label="New status">{body}</div>, document.body)}{pickAud ? <AudienceDialog value={aud} onChange={setAud} onClose={() => setPickAud(false)} /> : null}</>;
 }
 
@@ -109,7 +125,7 @@ type PenKind = 'pen' | 'marker' | 'highlighter' | 'eraser';
 const PENS: Record<PenKind, { w: number; alpha: number }> = { pen: { w: 0.006, alpha: 1 }, marker: { w: 0.014, alpha: 1 }, highlighter: { w: 0.03, alpha: 0.45 }, eraser: { w: 0.03, alpha: 1 } };
 
 function MediaEditor({ file, chip, onBack, onReplace, post, onClose }: { file: File; chip: React.ReactNode; onBack: () => void; onReplace: (f: File) => void; post: (b: Record<string, unknown>) => Promise<void>; onClose: () => void }) {
-  const isVideo = file.type.startsWith('video/');
+  const isVideo = isVideoFile(file); const [pct, setPct] = useState(0); const [ratio, setRatio] = useState(1); // width / height of what is being edited
   const contacts = useStore((s) => s.contacts);
   const [url, setUrl] = useState(''); const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [filter, setFilter] = useState(0); const [rot, setRot] = useState(0); const [aspect, setAspect] = useState<number | null>(null);
@@ -121,7 +137,7 @@ function MediaEditor({ file, chip, onBack, onReplace, post, onClose }: { file: F
   const base = useRef<HTMLCanvasElement>(null); const ink = useRef<HTMLCanvasElement>(null); const pick = useRef<HTMLInputElement>(null); const stage = useRef<HTMLDivElement>(null);
   const drawing = useRef<Stroke | null>(null); const moved = useRef(false);
 
-  useEffect(() => { const u = URL.createObjectURL(file); setUrl(u); if (!isVideo) { const i = new Image(); i.onload = () => setImg(i); i.src = u; } return () => URL.revokeObjectURL(u); }, [file, isVideo]);
+  useEffect(() => { const u = URL.createObjectURL(file); setUrl(u); if (!isVideo) { const i = new Image(); i.onload = () => setImg(i); i.onerror = () => { toast('This photo could not be opened. Try another one.', 'error'); onBack(); }; i.src = u; } return () => URL.revokeObjectURL(u); }, [file, isVideo]);
   const renderBase = useCallback((c: HTMLCanvasElement, max: number) => {
     if (!img) return;
     const swap = rot % 180 !== 0; const sw = swap ? img.naturalHeight : img.naturalWidth; const sh = swap ? img.naturalWidth : img.naturalHeight;
@@ -130,7 +146,7 @@ function MediaEditor({ file, chip, onBack, onReplace, post, onClose }: { file: F
     const x = c.getContext('2d')!; x.filter = FILTERS[filter][1]; x.translate(c.width / 2, c.height / 2); x.rotate((rot * Math.PI) / 180); x.scale(k, k);
     x.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
   }, [img, rot, aspect, filter]);
-  useEffect(() => { if (base.current) { renderBase(base.current, 1280); if (ink.current) { ink.current.width = base.current.width; ink.current.height = base.current.height; paintInk(ink.current, strokes); } } }, [renderBase]);  // eslint-disable-line
+  useEffect(() => { if (base.current) { renderBase(base.current, 1280); if (img) setRatio(base.current.width / base.current.height); if (ink.current) { ink.current.width = base.current.width; ink.current.height = base.current.height; paintInk(ink.current, strokes); } } }, [renderBase]);  // eslint-disable-line
   useEffect(() => { if (ink.current) paintInk(ink.current, strokes); }, [strokes]);
 
   const pt = (e: React.PointerEvent): [number, number] => { const r = ink.current!.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
@@ -153,7 +169,8 @@ function MediaEditor({ file, chip, onBack, onReplace, post, onClose }: { file: F
   };
 
   async function send() {
-    setBusy(true);
+    if (!isVideo && !img) return; // still opening
+    setBusy(true); setPct(0);
     try {
       let f = file;
       if (!isVideo && img) {
@@ -165,15 +182,15 @@ function MediaEditor({ file, chip, onBack, onReplace, post, onClose }: { file: F
         for (const o of overlays) drawOverlay(x, o, c.width, c.height, imgs);
         const blob = await new Promise<Blob | null>((res) => c.toBlob(res, 'image/jpeg', 0.9)); if (blob) f = new File([blob], `status-${Date.now()}.jpg`, { type: 'image/jpeg' });
       }
-      const kind = isVideo ? 'video' : 'image'; const up = await uploadWithProgress(f, f.name, kind, {}, () => {}).promise;
+      const kind = isVideo ? 'video' : 'image'; const up = await uploadWithProgress(f, f.name, kind, {}, setPct).promise;
       await post({ kind, mediaId: up.media.id, caption: caption.trim(), ...(track ? { audioMediaId: track.mediaId, audioTitle: `${track.title}${track.artist ? ' · ' + track.artist : ''}` } : {}) });
-    } catch (e) { toastError(e); setBusy(false); }
+    } catch (e: any) { setBusy(false); toast(e?.code === 'network' ? 'No connection. Your status was not posted.' : e?.message ?? 'Your status was not posted.', 'error', { label: 'Try again', run: () => void send() }); }
   }
 
   const imageTools = !isVideo; const editing = tool === 'draw' || tool === 'text';
   const stageEl = (
-    <div className="st-stage" ref={stage} onPointerMove={moveDrag} onPointerUp={() => endDrag()} onPointerDown={() => setSel(null)} style={textDraft ? { filter: 'brightness(.45)' } : undefined}>
-      {isVideo ? <video src={url} controls playsInline /> : <><canvas ref={base} className="st-base" /><canvas ref={ink} className={`st-ink ${tool === 'draw' ? 'on' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} /></>}
+    <div className="st-stage" ref={stage} onPointerMove={moveDrag} onPointerUp={() => endDrag()} onPointerDown={() => setSel(null)} style={{ '--ratio': ratio, ...(textDraft ? { filter: 'brightness(.45)' } : {}) } as React.CSSProperties}>
+      {isVideo ? <video src={url || undefined} controls playsInline onLoadedMetadata={(e) => { const v = e.currentTarget; if (v.videoWidth) setRatio(v.videoWidth / v.videoHeight); }} /> : <><canvas ref={base} className="st-base" /><canvas ref={ink} className={`st-ink ${tool === 'draw' ? 'on' : ''}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} /></>}
       {imageTools ? overlays.map((o) => <span key={o.id} className={`st-ov ${sel === o.id ? 'sel' : ''}`} style={{ left: `${o.x * 100}%`, top: `${o.y * 100}%`, color: o.color, fontSize: `${o.size * 100}cqh` }} onPointerDown={(e) => startDrag(e, o)} onPointerUp={(e) => { e.stopPropagation(); endDrag(o); }}><OverlayView o={o} /></span>) : null}
     </div>);
   return (
@@ -207,10 +224,11 @@ function MediaEditor({ file, chip, onBack, onReplace, post, onClose }: { file: F
           <input value={caption} maxLength={700} onChange={(e) => setCaption(e.target.value)} placeholder="Add a caption…" aria-label="Caption" />
           <button className="st-ic" onClick={() => setMention((v) => !v)} aria-label="Mention a contact"><Icon name="mention" size={26} /></button></div>
         {mention ? <div className="st-bar wrap">{contacts.slice(0, 12).map((c) => <button key={c.id} onClick={() => { setCaption((t) => `${t}${t && !t.endsWith(' ') ? ' ' : ''}@${c.username} `); setMention(false); }}>@{c.username}</button>)}{!contacts.length ? <span className="muted">No contacts yet</span> : null}</div> : null}
-        <div className="st-send-row">{chip}<button className="st-send" onClick={() => void send()} disabled={busy} aria-label="Post status">{busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name="send" size={22} fill />}</button></div></> : null}
+        {busy ? <div className="st-progress" role="progressbar" aria-label="Uploading" aria-valuenow={Math.round(pct * 100)}><i style={{ width: `${Math.round(pct * 100)}%` }} /><span>{pct < 1 ? `Uploading ${Math.round(pct * 100)}%` : 'Posting…'}</span></div> : null}
+        <div className="st-send-row">{chip}<button className="st-send" onClick={() => void send()} disabled={busy || (!isVideo && !img)} aria-label="Post status">{busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name="send" size={22} fill />}</button></div></> : null}
       {tool === 'sticker' ? <StickerSheet onClose={() => setTool(null)} onAdd={addOverlay} onMusic={() => setTool('music')} /> : null}
       {tool === 'music' ? <MusicSheet onClose={() => setTool(null)} onPick={(t) => { setTrack(t); setSong(null); setTool(null); }} onPickCatalog={(t) => { setSong(t); setTrack(null); setTool(null); }} /> : null}
-      <input ref={pick} type="file" hidden accept="image/png,image/jpeg,image/webp,video/mp4,video/webm" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onReplace(f); }} />
+      <input ref={pick} type="file" hidden accept="image/*,video/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onReplace(f); }} />
       <button hidden onClick={onClose} aria-hidden="true" tabIndex={-1} />
     </div>
   );

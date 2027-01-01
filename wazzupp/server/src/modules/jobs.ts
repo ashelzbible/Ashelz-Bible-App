@@ -35,6 +35,9 @@ export async function sweepExpiredMessages() {
   const rows = (await q(
     `update messages set deleted_for_all_at = now(), body = '', meta = '{}', pinned_at = null
       where id in (select id from messages where expires_at <= now() and deleted_for_all_at is null limit 500) returning id, conversation_id, media_id`)).rows;
+  // View-once photos nobody opened are deleted after 14 days.
+  const stale = (await q(`update messages m set media_id = null, meta = m.meta - 'caption' from messages o where o.id = m.id and m.view_once and m.media_id is not null and m.created_at < now() - interval '14 days' returning o.media_id`)).rows;
+  for (const r of stale) await removeMediaIfUnreferenced(r.media_id);
   const byConv = new Map<string, string[]>();
   for (const r of rows) { byConv.set(r.conversation_id, [...(byConv.get(r.conversation_id) ?? []), r.id]); if (r.media_id) await removeMediaIfUnreferenced(r.media_id); }
   for (const [conv, ids] of byConv) {

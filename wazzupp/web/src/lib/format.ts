@@ -41,12 +41,12 @@ export function avatarColors(seed: string): [string, string] {
   return PALETTE[h % PALETTE.length] as [string, string];
 }
 export function convTitle(c: { kind: string; title: string | null; other: { displayName: string } | null }): string { return c.kind === 'direct' ? c.other?.displayName ?? 'Deleted account' : c.title ?? 'Group'; }
-export function preview(m: { kind: string; body: string; deleted: boolean; meta: any } | null): { icon?: string; text: string } {
+export function preview(m: { kind: string; body: string; deleted: boolean; meta: any; viewOnce?: unknown } | null): { icon?: string; text: string } {
   if (!m) return { text: '' };
   if (m.deleted) return { icon: 'ban', text: 'This message was deleted' };
   switch (m.kind) {
-    case 'image': return { icon: 'image', text: m.body || 'Photo' };
-    case 'video': return { icon: 'video', text: m.body || 'Video' };
+    case 'image': return { icon: m.viewOnce ? 'eye' : 'image', text: m.body || 'Photo' };
+    case 'video': return { icon: m.viewOnce ? 'eye' : 'video', text: m.body || 'Video' };
     case 'voice': return { icon: 'mic', text: 'Voice message' };
     case 'audio': return { icon: 'headphones', text: 'Audio' };
     case 'document': return { icon: 'file', text: m.body || 'Document' };

@@ -57,9 +57,9 @@ export async function removeMediaIfUnreferenced(mediaId: string) {
 /** Can `userId` read this asset? Owner, a member of a conversation that has a message using it, a viewer of a visible status, or anyone for visible avatars. */
 export async function canAccessMedia(mediaId: string, userId: string): Promise<boolean> {
   const r = await one(
-    `select exists(select 1 from media_assets a where a.id = $1 and a.owner_id = $2)
+    `select exists(select 1 from media_assets a where a.id = $1 and a.owner_id = $2 and not exists(select 1 from messages v where v.media_id = a.id and v.view_once))
          or exists(select 1 from messages m join conversation_members cm on cm.conversation_id = m.conversation_id and cm.user_id = $2 and cm.left_at is null and not cm.removed
-                    where m.media_id = $1 and m.deleted_for_all_at is null and m.seq > cm.first_visible_seq and (not m.undelivered or m.sender_id = $2))
+                    where m.media_id = $1 and not m.view_once and m.deleted_for_all_at is null and m.seq > cm.first_visible_seq and (not m.undelivered or m.sender_id = $2))
          or exists(select 1 from status_updates s where (s.media_id = $1 or s.audio_media_id = $1) and s.expires_at > now() and (s.user_id = $2 or (
               not exists(select 1 from blocks b where b.blocker_id = s.user_id and b.blocked_id = $2) and (
                 (s.audience = 'contacts' and exists(select 1 from contacts c where c.owner_id = s.user_id and c.contact_id = $2))
@@ -181,7 +181,7 @@ export async function mediaRoutes(app: FastifyInstance) {
 
   app.get('/api/media', { preHandler: authenticate }, async (req) => {
     const qs = parse(z.object({ conversationId: z.string().uuid(), kind: z.enum(['image', 'video', 'document', 'audio', 'voice', 'links']).default('image'), before: z.coerce.number().int().optional(), limit: z.coerce.number().int().min(1).max(100).default(60) }), req.query);
-    const mem = await one(`select first_visible_seq from conversation_members where conversation_id = $1 and user_id = $2 and left_at is null and not removed`, [qs.conversationId, req.auth.userId]);
+    const mem = await one(`select first_visible_seq, (select c.kind from conversations c where c.id = conversation_id) conv_kind from conversation_members where conversation_id = $1 and user_id = $2 and left_at is null and not removed`, [qs.conversationId, req.auth.userId]);
     if (!mem) throw notFound('conversation_not_found');
     if (qs.kind === 'links') {
       const { rows } = await q(`select m.id, m.seq, m.body, m.created_at from messages m where m.conversation_id = $1 and m.seq > $2 and m.deleted_for_all_at is null and (not m.undelivered or m.sender_id = $3) and m.body ~* 'https?://' ${qs.before ? 'and m.seq < $5' : ''} order by m.seq desc limit $4`, qs.before ? [qs.conversationId, mem.first_visible_seq, req.auth.userId, qs.limit, qs.before] : [qs.conversationId, mem.first_visible_seq, req.auth.userId, qs.limit]);
@@ -189,11 +189,11 @@ export async function mediaRoutes(app: FastifyInstance) {
     }
     const kinds = qs.kind === 'audio' ? ['audio', 'voice'] : [qs.kind];
     const { rows } = await q(
-      `select m.id message_id, m.seq, m.created_at, a.id, a.kind, a.mime, a.size, a.original_name, a.width, a.height, a.duration_ms, (a.thumb_key is not null) has_thumb
+      `select m.id message_id, m.seq, m.created_at, m.sender_id, a.id, a.kind, a.mime, a.size, a.original_name, a.width, a.height, a.duration_ms, (a.thumb_key is not null) has_thumb
          from messages m join media_assets a on a.id = m.media_id and a.deleted_at is null
-        where m.conversation_id = $1 and m.seq > $2 and m.kind = any($3::text[]) and m.deleted_for_all_at is null and (not m.undelivered or m.sender_id = $4) ${qs.before ? 'and m.seq < $6' : ''}
+        where m.conversation_id = $1 and m.seq > $2 and m.kind = any($3::text[]) and not m.view_once and m.deleted_for_all_at is null and (not m.undelivered or m.sender_id = $4) ${qs.before ? 'and m.seq < $6' : ''}
         order by m.seq desc limit $5`, qs.before ? [qs.conversationId, mem.first_visible_seq, kinds, req.auth.userId, qs.limit, qs.before] : [qs.conversationId, mem.first_visible_seq, kinds, req.auth.userId, qs.limit]);
-    return { items: rows.map((r) => ({ messageId: r.message_id, seq: r.seq, createdAt: r.created_at, media: { id: r.id, kind: r.kind, mime: r.mime, size: r.size, name: r.original_name, width: r.width, height: r.height, durationMs: r.duration_ms, hasThumb: r.has_thumb } })) };
+    return { items: rows.map((r) => ({ messageId: r.message_id, seq: r.seq, createdAt: r.created_at, senderId: mem.conv_kind === 'channel' ? null : r.sender_id, media: { id: r.id, kind: r.kind, mime: r.mime, size: r.size, name: r.original_name, width: r.width, height: r.height, durationMs: r.duration_ms, hasThumb: r.has_thumb } })) };
   });
 
   app.get('/api/storage/usage', { preHandler: authenticate }, async (req) => {

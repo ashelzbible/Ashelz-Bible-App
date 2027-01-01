@@ -231,8 +231,9 @@ body[data-wallpaper='plain'] .wallpaper { background-image: none; }
 .st-aud { display: inline-flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, .12); color: #fff; padding: 12px 18px; border-radius: 99px; font-size: 1.0625rem; } .st-aud .plus { opacity: .8; }
 .st-send { width: 58px; height: 58px; border-radius: 50%; background: #1FA855; color: #fff; display: grid; place-items: center; } .st-send:disabled { opacity: .6; }
 .st-stage-wrap { flex: 1; min-height: 0; display: grid; place-items: center; padding: 0 10px; }
-.st-stage { position: relative; max-width: 100%; max-height: 100%; container-type: size; display: grid; touch-action: none; } .st-stage > * { grid-area: 1 / 1; }
-.st-base, .st-stage video { max-width: 100%; max-height: calc(100dvh - 340px); width: auto; height: auto; display: block; border-radius: 6px; margin: 0 auto; }
+/* sized from the photo itself: with container-type: size a box that sizes to its content collapses to nothing */
+.st-stage { position: relative; aspect-ratio: var(--ratio, 1); width: min(100%, calc((100dvh - 340px) * var(--ratio, 1))); container-type: size; display: grid; touch-action: none; } .st-stage > * { grid-area: 1 / 1; }
+.st-base, .st-stage video { width: 100%; height: 100%; display: block; border-radius: 6px; min-width: 0; min-height: 0; }
 .st-ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; } .st-ink.on { pointer-events: auto; cursor: crosshair; touch-action: none; }
 .st-ov { position: absolute; transform: translate(-50%, -50%); font-weight: 700; text-shadow: 0 1px 6px rgba(0, 0, 0, .55); cursor: grab; touch-action: none; user-select: none; white-space: nowrap; }
 .st-bar { display: flex; gap: 8px; align-items: center; padding: 8px 14px; overflow-x: auto; flex: none; } .st-bar.wrap { flex-wrap: wrap; justify-content: center; }

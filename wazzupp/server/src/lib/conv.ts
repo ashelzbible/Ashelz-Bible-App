@@ -35,24 +35,29 @@ export interface MessageDTO {
   id: string; conversationId: string; seq: number; senderId: string | null; clientMsgId: string; kind: string; body: string; meta: Record<string, any>;
   media: MediaDTO | null; replyTo: { id: string; senderId: string | null; kind: string; body: string; deleted: boolean } | null; forwarded: boolean;
   mentions: string[]; createdAt: string; editedAt: string | null; deleted: boolean; expiresAt: string | null; pinned: boolean; undelivered?: boolean;
+  /** Set on view-once photos and videos. The file is never described here; `opened` is true once it can no longer be opened. */
+  viewOnce?: { opened: boolean };
 }
 
 /** Column list for message rows; media and reply preview are joined so one query hydrates a page. */
 export const MESSAGE_COLS = `
   m.id, m.conversation_id, m.seq, m.sender_id, m.client_msg_id, m.kind, m.body, m.meta, m.forwarded, m.mentions, m.created_at, m.edited_at,
-  m.deleted_for_all_at, m.expires_at, m.pinned_at, m.undelivered, m.media_id,
+  m.deleted_for_all_at, m.expires_at, m.pinned_at, m.undelivered, m.media_id, m.view_once,
   a.kind a_kind, a.mime a_mime, a.size a_size, a.original_name a_name, a.width a_w, a.height a_h, a.duration_ms a_dur, a.waveform a_wave, (a.thumb_key is not null) a_thumb,
   r.id r_id, r.sender_id r_sender, r.kind r_kind, r.body r_body, (r.deleted_for_all_at is not null) r_deleted`;
 export const MESSAGE_JOINS = `left join media_assets a on a.id = m.media_id and a.deleted_at is null left join messages r on r.id = m.reply_to_id`;
 
 export function toMessage(r: any): MessageDTO {
   const deleted = !!r.deleted_for_all_at;
+  const once = !!r.view_once && !deleted;
+  const { caption: _hidden, ...openMeta } = r.meta ?? {}; // a view-once caption is only handed over when it is opened
   return {
     id: r.id, conversationId: r.conversation_id, seq: r.seq, senderId: r.sender_id, clientMsgId: r.client_msg_id, kind: r.kind,
-    body: deleted ? '' : r.body, meta: deleted ? {} : r.meta, forwarded: r.forwarded, mentions: r.mentions, createdAt: r.created_at.toISOString(),
+    body: deleted ? '' : r.body, meta: deleted ? {} : once ? openMeta : r.meta, forwarded: r.forwarded, mentions: r.mentions, createdAt: r.created_at.toISOString(),
     editedAt: r.edited_at ? r.edited_at.toISOString() : null, deleted, expiresAt: r.expires_at ? r.expires_at.toISOString() : null, pinned: !!r.pinned_at,
-    media: !deleted && r.media_id && r.a_kind ? { id: r.media_id, kind: r.a_kind, mime: r.a_mime, size: r.a_size, name: r.a_name, width: r.a_w, height: r.a_h, durationMs: r.a_dur, waveform: r.a_wave, hasThumb: r.a_thumb } : null,
+    media: !deleted && !once && r.media_id && r.a_kind ? { id: r.media_id, kind: r.a_kind, mime: r.a_mime, size: r.a_size, name: r.a_name, width: r.a_w, height: r.a_h, durationMs: r.a_dur, waveform: r.a_wave, hasThumb: r.a_thumb } : null,
     replyTo: r.r_id ? { id: r.r_id, senderId: r.r_sender, kind: r.r_kind, body: r.r_deleted ? '' : String(r.r_body).slice(0, 140), deleted: r.r_deleted } : null,
+    ...(once ? { viewOnce: { opened: !r.media_id } } : {}),
     ...(r.undelivered ? { undelivered: true } : {}),
   };
 }

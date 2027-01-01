@@ -4,7 +4,7 @@ import { getState, toast, useStore } from '../lib/store.ts';
 import type { Msg } from '../lib/types.ts';
 import { convTitle } from '../lib/format.ts';
 import { go } from '../lib/route.ts';
-import { patchState, guard, loadCommunities, loadContacts, openDirect, sendMessage, toastError, loadConversations } from '../lib/actions.ts';
+import { refreshConversation, patchState, guard, loadCommunities, loadContacts, openDirect, sendMessage, toastError, loadConversations } from '../lib/actions.ts';
 import { Avatar } from '../ui/Avatar.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Dialog } from '../ui/Overlay.tsx';
@@ -34,7 +34,8 @@ export function NewChatDialog({ onClose, onGroup, onCommunity }: { onClose: () =
   const { hits, busy } = useUserSearch(q);
   const me = useStore((s) => s.me!.id);
   useEffect(() => { void loadContacts(); }, []);
-  const start = async (id: string) => { const cid = await guard(openDirect(id)); if (cid) { onClose(); go(`chats/${cid}`); } };
+  const start = async (id: string) => { const cid = await guard(openDirect(id)); if (cid) { if (!contacts.some((c) => c.id === id)) await api.put(`/api/contacts/${id}`, {}).then(() => Promise.all([loadContacts(), refreshConversation(cid)])).catch(() => {}); // looking someone up and writing to them saves them, as in a phone book
+    onClose(); go(`chats/${cid}`); } };
   const filtered = contacts.filter((c) => !q || c.displayName.toLowerCase().includes(q.toLowerCase()) || c.username.toLowerCase().includes(q.toLowerCase()));
   return (
     <Dialog title="New chat" onClose={onClose}>

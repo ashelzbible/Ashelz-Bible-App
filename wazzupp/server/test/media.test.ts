@@ -162,3 +162,14 @@ describe('media upload and delivery', () => {
     assert.equal((await a.upload(zip, 'archive.zip', 'document')).status, 201);
   });
 });
+
+describe('media kept in the database', () => {
+  it('streams a file larger than one chunk byte for byte, whole and by range', async () => {
+    const { DbStorage } = await import('../src/lib/storage.ts'); const { randomBytes } = await import('node:crypto');
+    const s = new DbStorage(); const data = randomBytes(2 * 1024 * 1024 + 123); await s.put('t/chunks', data);
+    const read = async (r?: { start: number; end: number }) => { const c: Buffer[] = []; for await (const d of s.open('t/chunks', r)) c.push(d as Buffer); return Buffer.concat(c); };
+    assert.ok((await read()).equals(data)); assert.equal(await s.size('t/chunks'), data.length);
+    for (const [a, b] of [[0, 0], [5, 1024 * 1024 + 9], [1024 * 1024, 2 * 1024 * 1024 - 1], [data.length - 10, data.length - 1]]) assert.ok((await read({ start: a, end: b })).equals(data.subarray(a, b + 1)), `${a}-${b}`);
+    await s.remove('t/chunks'); await assert.rejects(read());
+  });
+});

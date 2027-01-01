@@ -12,6 +12,7 @@ import { Confirm, Dialog } from '../ui/Overlay.tsx';
 import { Row, Section, Toggle } from '../ui/Misc.tsx';
 import { AccessibilityPage, ChatsPage, EventsPage, HelpFeedbackPage, LanguagePage, MyMusicPage, StarredPage, StatusPrivacyPage } from './SettingsHome.tsx';
 import { uploadWithProgress } from '../lib/api.ts';
+import { readablePhoto } from '../lib/photo.ts';
 
 export async function saveSettings(patch: Record<string, any>) {
   const me = getState().me!;
@@ -70,11 +71,11 @@ function ProfilePage() {
   const [name, setName] = useState(me.displayName); const [bio, setBio] = useState(me.bio); const [about, setAbout] = useState(me.statusText); const [uname, setUname] = useState(me.username); const [busy, setBusy] = useState(false);
   const pick = async (f?: File) => {
     if (!f) return;
-    try { const r = await uploadWithProgress(f, f.name, 'avatar', {}, () => {}).promise; await api.patch('/api/me', { avatarMediaId: r.media.id }); await refreshMe(); toast('Profile photo updated'); } catch (e) { toastError(e); }
+    try { f = await readablePhoto(f); const r = await uploadWithProgress(f, f.name, 'avatar', {}, () => {}).promise; await api.patch('/api/me', { avatarMediaId: r.media.id }); await refreshMe(); toast('Profile photo updated'); } catch (e) { toastError(e); }
   };
   return (
     <Page title="Profile"><div className="form-narrow">
-      <div className="avatar-edit"><Avatar id={me.id} name={me.displayName} mediaId={me.avatarMediaId} size={112} /><label className="btn btn-soft btn-sm"><Icon name="camera" size={16} />Change photo<input type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
+      <div className="avatar-edit"><Avatar id={me.id} name={me.displayName} mediaId={me.avatarMediaId} size={112} /><label className="btn btn-soft btn-sm"><Icon name="camera" size={16} />Change photo<input type="file" hidden accept="image/*" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} /></label>
         {me.avatarMediaId ? <button className="btn btn-danger-ghost btn-sm" onClick={async () => { await guard(api.patch('/api/me', { avatarMediaId: null })); await refreshMe(); }}>Remove</button> : null}</div>
       <label className="field"><span className="label-t">Name</span><input className="input" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} /></label>
       <label className="field"><span className="label-t">Username</span><input className="input" value={uname} maxLength={32} onChange={(e) => setUname(e.target.value)} /><span className="help">People can find you by username.</span></label>

@@ -6,6 +6,8 @@ import { getState, toast, useStore } from '../lib/store.ts';
 import type { Conv, Msg } from '../lib/types.ts';
 import { guard, sendMessage, toastError } from '../lib/actions.ts';
 import { play } from '../lib/sounds.ts';
+import { isImage, isVideo, readablePhoto, tooBig } from '../lib/photo.ts';
+import { OnceIcon } from './Viewer.tsx';
 import { Icon, type IconName } from '../ui/Icon.tsx';
 import { Dialog } from '../ui/Overlay.tsx';
 import { useMenu } from '../ui/Overlay.tsx';
@@ -14,7 +16,7 @@ import { CameraCapture } from './Camera.tsx';
 import { ContactPicker, EventDialog, PollDialog, ScheduleDialog } from './Dialogs.tsx';
 
 interface Pending { id: string; file: File; kind: 'image' | 'video' | 'document' | 'audio'; preview?: string; progress: number; error?: string; abort?: () => void }
-const kindOf = (f: File): Pending['kind'] => (f.type.startsWith('image/') && f.type !== 'image/svg+xml' ? 'image' : f.type.startsWith('video/') ? 'video' : f.type.startsWith('audio/') ? 'audio' : 'document');
+const kindOf = (f: File): Pending['kind'] => (isImage(f) ? 'image' : isVideo(f) ? 'video' : f.type.startsWith('audio/') ? 'audio' : 'document');
 
 export function Composer({ conv, reply, editing, onClearReply, onCancelEdit, onSent, files, clearFiles }: {
   conv: Conv; reply: Msg | null; editing: Msg | null; onClearReply: () => void; onCancelEdit: () => void; onSent: () => void; files: File[]; clearFiles: () => void;
@@ -51,21 +53,32 @@ export function Composer({ conv, reply, editing, onClearReply, onCancelEdit, onS
 
   // ---- attachments ----
   const addFiles = useCallback((list: File[]) => {
-    const next: Pending[] = list.slice(0, 10).map((f) => ({ id: crypto.randomUUID(), file: f, kind: kindOf(f), preview: f.type.startsWith('image/') && f.type !== 'image/svg+xml' ? URL.createObjectURL(f) : undefined, progress: 0 }));
-    setPending((p) => [...p, ...next].slice(0, 10));
+    void (async () => {
+      const next: Pending[] = [];
+      for (const f0 of list.slice(0, 10)) {
+        try {
+          const kind = kindOf(f0); const f = kind === 'image' ? await readablePhoto(f0) : f0;
+          const big = tooBig(f, kind); if (big) { toast(big, 'error'); continue; }
+          next.push({ id: crypto.randomUUID(), file: f, kind, preview: kind === 'image' ? URL.createObjectURL(f) : undefined, progress: 0 });
+        } catch (e: any) { toast(e.message, 'error'); }
+      }
+      setPending((p) => [...p, ...next].slice(0, 10));
+    })();
   }, []);
   useEffect(() => { if (files.length) { addFiles(files); clearFiles(); } }, [files, addFiles, clearFiles]);
   useEffect(() => () => pending.forEach((p) => p.preview && URL.revokeObjectURL(p.preview)), []);  
 
+  const [once, setOnce] = useState(false); const canOnce = pending.length > 0 && pending.every((p) => p.kind === 'image' || p.kind === 'video') && (conv.kind === 'direct' || conv.kind === 'group');
+  useEffect(() => { if (!pending.length) setOnce(false); }, [pending.length]);
   async function uploadAll(caption: string) {
-    const items = pending.slice();
+    const items = pending.slice(); const asOnce = once && canOnce;
     let ok = 0;
     for (const [i, it] of items.entries()) {
       const up = uploadWithProgress(it.file, it.file.name, it.kind, {}, (pr) => setPending((p) => p.map((x) => (x.id === it.id ? { ...x, progress: pr } : x))));
       setPending((p) => p.map((x) => (x.id === it.id ? { ...x, abort: up.abort, error: undefined } : x)));
       try {
         const r = await up.promise;
-        sendMessage(convId, { kind: it.kind, mediaId: r.media.id, body: i === 0 ? caption : '', replyToId: i === 0 ? reply?.id : null, _media: r.media });
+        sendMessage(convId, { kind: it.kind, mediaId: r.media.id, body: i === 0 ? caption : '', replyToId: i === 0 ? reply?.id : null, ...(asOnce ? { viewOnce: true } : {}), _media: r.media });
         setPending((p) => p.filter((x) => x.id !== it.id)); ok++;
         if (it.preview) URL.revokeObjectURL(it.preview);
       } catch (e: any) { setPending((p) => p.map((x) => (x.id === it.id ? { ...x, error: e.message, progress: 0 } : x))); }
@@ -240,12 +253,13 @@ export function Composer({ conv, reply, editing, onClearReply, onCancelEdit, onS
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && (matchMedia('(pointer:fine)').matches || e.ctrlKey || e.metaKey)) { e.preventDefault(); void send(); } if ((e.ctrlKey || e.metaKey) && ['b', 'i', 'u'].includes(e.key.toLowerCase()) && ta.current) { e.preventDefault(); const mk = { b: '*', i: '_', u: '~' }[e.key.toLowerCase() as 'b']; const el = ta.current; const a = el.selectionStart, z = el.selectionEnd; onType(text.slice(0, a) + mk + text.slice(a, z) + mk + text.slice(z)); requestAnimationFrame(() => el.setSelectionRange(a + 1, z + 1)); return; } if (e.key === 'Escape') { setEmoji(false); if (editing) onCancelEdit(); else onClearReply(); } if (e.key === 'ArrowUp' && !text) { const mine = [...(getState().msgs[convId]?.list ?? [])].reverse().find((m) => m.senderId === me.id && m.kind === 'text' && !m.deleted && !m.local); if (mine) { e.preventDefault(); document.dispatchEvent(new CustomEvent('wz-edit', { detail: mine })); } } }}
           onPaste={(e) => { const fs = [...e.clipboardData.files]; if (fs.length) { e.preventDefault(); addFiles(fs); } }} />
         <button className="icon-btn" onClick={() => setSheet(true)} aria-label="Attach"><Icon name="attach" /></button>
+        {canOnce ? <button className={`icon-btn once-btn ${once ? 'on' : ''}`} aria-pressed={once} aria-label="View once" title="View once" onClick={() => { setOnce(!once); toast(once ? 'View once is off' : 'They can open it once, then it’s deleted. Screenshots can’t be blocked.'); }}><OnceIcon /></button> : null}
         {!text.trim() && !pending.length ? <button className="icon-btn" onClick={() => setCam(true)} aria-label="Camera"><Icon name="camera" /></button> : null}
         </div>
         {can ? <button className="send-btn" onClick={() => void send()} disabled={uploading} aria-label={editing ? 'Save edit' : 'Send'}>{uploading ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : <Icon name={editing ? 'check' : 'send'} size={21} fill={!editing} stroke={editing ? 2.6 : 1.9} />}</button>
           : <button className="send-btn" onPointerDown={holdMic} onContextMenu={(e) => e.preventDefault()} onClick={(e) => { if ((e.nativeEvent as PointerEvent).pointerType === 'mouse' || e.detail === 0) void startRec(); }} aria-label="Record voice message"><Icon name="mic" size={22} /></button>}
       </div>
-      <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple hidden onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+      <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={(e) => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
       {cam ? <CameraCapture allowNote onClose={() => setCam(false)} onCapture={(f, o) => { setCam(false); if (o?.note) void sendNote(f); else addFiles([f]); }} /> : null}
       {sheet ? <AttachSheet onClose={() => setSheet(false)} items={[
         ['Gallery', 'image', '#1E88E5', () => fileRef.current?.click()], ['Camera', 'camera', '#E91E63', () => setCam(true)], ['Location', 'map-pin', '#12A150', () => void shareLocation()], ['Contact', 'user', '#039BE5', () => setDlg('contact')],

@@ -46,12 +46,19 @@ export class DbStorage implements Storage {
     await q(`insert into media_blobs(key, data) values ($1,$2) on conflict (key) do update set data = excluded.data`, [key, buf]);
   }
   open(key: string, range?: { start: number; end: number }) {
+    // One megabyte at a time, and only as fast as the client takes it: a whole video at once would use more memory than a small server has.
+    const STEP = 1024 * 1024;
     return Readable.from((async function* () {
-      const r = range ? await one(`select substring(data from $2::int for $3::int) as d from media_blobs where key = $1`, [key, range.start + 1, range.end - range.start + 1])
-        : await one(`select data as d from media_blobs where key = $1`, [key]);
-      if (!r) throw new Error('not_found');
-      yield r.d as Buffer;
-    })());
+      let at = range?.start ?? 0; const end = range?.end ?? Infinity; // inclusive
+      for (;;) {
+        const want = Math.min(STEP, end - at + 1); if (want <= 0) return;
+        const r = await one(`select substring(data from $2::int for $3::int) as d from media_blobs where key = $1`, [key, at + 1, want]);
+        if (!r) throw new Error('not_found');
+        const d = r.d as Buffer; if (d.length) yield d;
+        if (d.length < want) return;
+        at += d.length;
+      }
+    })(), { objectMode: false, highWaterMark: STEP });
   }
   async size(key: string) { const r = await one(`select length(data) as n from media_blobs where key = $1`, [key]); if (!r) throw new Error('not_found'); return Number(r.n); }
   async remove(key: string) { await q(`delete from media_blobs where key = $1`, [key]); }

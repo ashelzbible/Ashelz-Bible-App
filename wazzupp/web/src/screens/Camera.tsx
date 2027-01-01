@@ -112,7 +112,7 @@ export function CameraCapture({ onCapture, onClose, allowNote, onSwitch, initial
           {allowNote ? <button role="tab" aria-selected={mode === 'note'} className={mode === 'note' ? 'on' : ''} onClick={() => setModeTo('note')}>Video note</button> : null}
         </div>
       </div>
-      <input ref={pick} type="file" hidden accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/webm,video/quicktime" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onCapture(f); }} />
+      <input ref={pick} type="file" hidden accept="image/*,video/*" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onCapture(f); }} />
     </div>
   );
   return createPortal(body, document.body);

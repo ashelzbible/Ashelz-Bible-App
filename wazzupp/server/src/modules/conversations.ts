@@ -32,7 +32,7 @@ export async function conversationSummary(userId: string, onlyId?: string) {
                and not exists (select 1 from message_hidden h where h.message_id = u.id and h.user_id = $1)) unread,
             (select count(*)::int from messages u where u.conversation_id = c.id and u.seq > m.last_read_seq and $1 = any(u.mentions) and u.deleted_for_all_at is null) unread_mentions,
             o.id other_id, o.username other_username, op.display_name other_name, op.avatar_media_id other_avatar, op.status_text other_status, op.settings other_settings,
-            exists(select 1 from contacts ct where ct.owner_id = o.id and ct.contact_id = $1) other_has_me,
+            exists(select 1 from contacts ct where ct.owner_id = o.id and ct.contact_id = $1) other_has_me, exists(select 1 from contacts ct where ct.owner_id = $1 and ct.contact_id = o.id) is_contact,
             exists(select 1 from blocks b where b.blocker_id = o.id and b.blocked_id = $1) blocked_me,
             exists(select 1 from blocks b where b.blocker_id = $1 and b.blocked_id = o.id) i_blocked,
             (select max(d.last_seen_at) from devices d where d.user_id = o.id) other_last_seen
@@ -72,7 +72,7 @@ function mapSummary(r: any, _me: string, lm: unknown) {
     avatarMediaId: canSee(r.other_settings, 'profilePhoto', r.other_has_me, blocked) ? r.other_avatar : null,
     statusText: canSee(r.other_settings, 'about', r.other_has_me, blocked) ? r.other_status : null,
     lastSeenAt: canSee(r.other_settings, 'lastSeen', r.other_has_me, blocked) && r.other_last_seen ? new Date(r.other_last_seen).toISOString() : null,
-    blockedByMe: r.i_blocked,
+    blockedByMe: r.i_blocked, isContact: r.is_contact,
   } : null;
   const muted = !!(r.muted_until && new Date(r.muted_until) > new Date());
   return {

@@ -2,7 +2,8 @@ import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'reac
 import { api } from '../lib/api.ts';
 import { bytes, clock, duration, initials, systemText } from '../lib/format.ts';
 import { useMedia } from '../lib/mediaCache.ts';
-import { useStore } from '../lib/store.ts';
+import { toast, useStore } from '../lib/store.ts';
+import { OnceIcon } from './Viewer.tsx';
 import type { Msg } from '../lib/types.ts';
 import { Icon } from '../ui/Icon.tsx';
 import { Avatar } from '../ui/Avatar.tsx';
@@ -185,6 +186,10 @@ function Body({ m, onOpenMedia, nameOf }: { m: Msg; onOpenMedia: (m: Msg) => voi
   const meName = useStore((s) => s.me!.username);
   const meId = useStore((s) => s.me!.id);
   if (m.deleted) return <span className="deleted"><Icon name="ban" size={15} /> {m.senderId === meId ? 'You deleted this message' : 'This message was deleted'}</span>;
+  if (m.viewOnce) {
+    const mine = m.senderId === meId; const what = m.kind === 'video' ? 'Video' : 'Photo'; const done = m.viewOnce.opened;
+    return <button className={`once ${done ? 'done' : ''}`} onClick={() => (done ? undefined : mine ? toast('You can’t open a view once message you sent') : onOpenMedia(m))} aria-label={done ? `${what}, opened` : `View once ${what.toLowerCase()}`}><OnceIcon size={26} done={done} /><span>{done ? 'Opened' : what}</span></button>;
+  }
   switch (m.kind) {
     case 'image': case 'sticker': return <>{m.media ? <MediaImage id={m.media.id} w={m.media.width} h={m.media.height} alt={m.media.name ?? 'Photo'} onOpen={() => onOpenMedia(m)} /> : null}{m.body ? <div className="txt cap">{linkify(m.body, meName)}</div> : null}</>;
     case 'video': return <>{m.media ? <VideoPlayer id={m.media.id} note={!!m.meta.note} /> : null}{m.body ? <div className="txt cap">{linkify(m.body, meName)}</div> : null}</>;
@@ -239,7 +244,7 @@ export const Bubble = memo(function Bubble(p: BubbleProps) {
     return <div className="sys-msg" data-seq={m.seq}><span>{m.meta.event === 'call' ? <Icon name={m.meta.callKind === 'video' ? 'video' : 'phone'} size={14} /> : null}{txt}</span></div>;
   }
   const bare = (m.kind === 'sticker' || (m.kind === 'text' && EMOJI_ONLY.test(m.body) && !m.meta.statusReply)) && !m.replyTo && !m.deleted;
-  const mediaOnly = (m.kind === 'image' || m.kind === 'video' || m.kind === 'gif') && !m.body && !m.deleted && !m.replyTo;
+  const mediaOnly = (m.kind === 'image' || m.kind === 'video' || m.kind === 'gif') && !m.body && !m.deleted && !m.replyTo && !m.viewOnce;
   return (
     <div className={`msg-row ${mine ? 'out' : 'in'} ${p.first ? 'first' : ''} ${p.highlight ? 'hl' : ''} ${p.selected ? 'picked' : ''}`} data-id={m.id} data-seq={m.seq}
       onContextMenu={(e) => { e.preventDefault(); p.onMenu(e, m); }}

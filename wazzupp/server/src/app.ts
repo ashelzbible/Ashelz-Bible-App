@@ -77,7 +77,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: { code: 'not_found', message: 'No such endpoint' } }));
 
   if (existsSync(webDist)) {
-    await app.register(fastifyStatic, { root: webDist, setHeaders: (res, p) => { if (p.endsWith('index.html') || p.endsWith('sw.js')) res.header('Cache-Control', 'no-cache'); } });
+    await app.register(fastifyStatic, { root: webDist, setHeaders: (res, p) => { if (p.endsWith('index.html') || p.endsWith('sw.js')) res.header('Cache-Control', 'no-cache');
+      // The HEIC photo decoder evaluates code it builds itself. Only its worker may, and that worker can reach neither the network nor the page.
+      if (/heic-worker-[\w-]+\.js$/.test(p)) res.header('Content-Security-Policy', "default-src 'none'; script-src 'self' 'unsafe-eval'"); } });
     app.setNotFoundHandler((req, reply) => (req.method === 'GET' && !req.url.startsWith('/api/') ? reply.type('text/html').sendFile('index.html') : reply.code(404).send({ error: { code: 'not_found' } })));
   }
   return app;
