@@ -55,9 +55,9 @@ describe('registration and verification', () => {
     assert.equal(ok.status, 201); assert.equal(ok.body.user.phoneVerified, false);
     const sms = (await q(`select channel from outbox where user_id = $1`, [ok.body.user.id])).rows;
     assert.deepEqual(sms.map((r: any) => r.channel), ['email'], 'no SMS code is sent');
-    // an unverified phone number cannot be used to sign in
+    // the phone number and password are enough to sign in, although the number is not verified
     const pl = await new Client(ctx).post('/api/auth/login', { identifier: '+27821234567', password: 'correct-horse-battery' });
-    assert.equal(pl.status, 401);
+    assert.equal(pl.status, 200);
   });
 });
 

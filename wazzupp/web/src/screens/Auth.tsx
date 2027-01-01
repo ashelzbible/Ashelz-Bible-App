@@ -37,6 +37,16 @@ function Shell({ children, title, sub }: { children: ReactNode; title: string; s
   );
 }
 
+const COUNTRIES: Array<[string, string]> = [
+  ['+264', 'Namibia'], ['+27', 'South Africa'], ['+267', 'Botswana'], ['+244', 'Angola'], ['+260', 'Zambia'], ['+263', 'Zimbabwe'], ['+44', 'United Kingdom'],
+];
+
+/** Joins the chosen country code to what was typed. A number typed with + or 00 is used as it is. */
+function fullPhone(code: string, typed: string) {
+  const n = typed.replace(/[\s()-]/g, '').replace(/^00/, '+');
+  return n.startsWith('+') ? n : code + n.replace(/^0+/, '');
+}
+
 function Field({ label, children, error }: { label: string; children: ReactNode; error?: string }) {
   return <label className="field"><span className="label-t">{label}</span>{children}{error ? <span className="err">{error}</span> : null}</label>;
 }
@@ -69,7 +79,7 @@ export function AuthScreen() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [needMfa, setNeedMfa] = useState(false);
-  const [f, setF] = useState({ identifier: '', password: '', mfaCode: '', username: '', displayName: '', email: '', phone: '', code: '', newPassword: '' });
+  const [f, setF] = useState({ identifier: '', password: '', mfaCode: '', username: '', displayName: '', email: '', phone: '', country: '+264', code: '', newPassword: '' });
   const [info, setInfo] = useState('');
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((p) => ({ ...p, [k]: e.target.value }));
 
@@ -77,7 +87,7 @@ export function AuthScreen() {
     e.preventDefault(); setErr(''); setInfo(''); setBusy(true);
     try {
       if (mode === 'login') await authenticate('/api/auth/login', { identifier: f.identifier, password: f.password, ...(needMfa ? { mfaCode: f.mfaCode } : {}) });
-      else if (mode === 'register') await authenticate('/api/auth/register', { username: f.username, displayName: f.displayName, password: f.password, ...(f.email ? { email: f.email } : {}), ...(f.phone ? { phone: f.phone } : {}) });
+      else if (mode === 'register') await authenticate('/api/auth/register', { displayName: f.displayName, password: f.password, phone: fullPhone(f.country, f.phone) });
       else if (mode === 'forgot') { await api.post('/api/auth/password/forgot', { email: f.email }); setInfo('If an account exists for that address, a reset code is on its way.'); setMode('reset'); }
       else { await api.post('/api/auth/password/reset', { email: f.email, code: f.code, newPassword: f.newPassword }); setInfo('Password changed. Sign in with your new password.'); setMode('login'); setF((p) => ({ ...p, identifier: f.email, password: '' })); }
     } catch (ex) {
@@ -91,15 +101,14 @@ export function AuthScreen() {
     <Shell title={titles[mode][0]} sub={titles[mode][1]}>
       <form className="auth-fields" onSubmit={submit} noValidate>
         {mode === 'login' && <>
-          <Field label="Email or username"><input className="input" autoComplete="username" autoFocus value={f.identifier} onChange={set('identifier')} required /></Field>
+          <Field label="Phone number"><input className="input" autoComplete="username" autoFocus value={f.identifier} onChange={set('identifier')} required /></Field>
           <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={f.password} onChange={set('password')} required /></Field>
           {needMfa && <Field label="Authenticator code"><input className="input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus value={f.mfaCode} onChange={set('mfaCode')} placeholder="6-digit code" /></Field>}
         </>}
         {mode === 'register' && <>
           <Field label="Your name"><input className="input" autoComplete="name" autoFocus value={f.displayName} onChange={set('displayName')} required /></Field>
-          <Field label="Username"><input className="input" autoComplete="off" autoCapitalize="none" value={f.username} onChange={set('username')} placeholder="letters, numbers, . or _" required /></Field>
-          <Field label="Email"><input className="input" type="email" autoComplete="email" value={f.email} onChange={set('email')} /></Field>
-          <Field label="Phone (optional, not verified)"><input className="input" type="tel" autoComplete="tel" value={f.phone} onChange={set('phone')} placeholder="+27821234567 (optional, not verified)" /></Field>
+          <Field label="Country"><select className="select" value={f.country} onChange={set('country')}>{COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>
+          <Field label="Phone number"><input className="input" type="tel" autoComplete="tel-national" value={f.phone} onChange={set('phone')} placeholder="081 234 5678" required /></Field>
           <Field label="Password"><input className="input" type="password" autoComplete="new-password" value={f.password} onChange={set('password')} placeholder="Choose a password" required /></Field>
         </>}
         {mode === 'forgot' && <Field label="Email"><input className="input" type="email" autoFocus autoComplete="email" value={f.email} onChange={set('email')} required /></Field>}
@@ -112,7 +121,7 @@ export function AuthScreen() {
         {err ? <div className="notice bad" role="alert">{err}</div> : null}
         <button className="btn btn-primary btn-block" disabled={busy} type="submit" style={{ height: 48 }}>{busy ? <span className="spinner" style={{ borderTopColor: '#fff' }} /> : { login: 'Sign in', register: 'Create account', forgot: 'Send code', reset: 'Change password' }[mode]}</button>
       </form>
-      {(mode === 'login' || mode === 'register') ? <GoogleButton onError={setErr} onBusy={setBusy} /> : null}
+      {mode === 'login' ? <GoogleButton onError={setErr} onBusy={setBusy} /> : null}
       <div className="auth-links">
         {mode === 'login' && <><button onClick={() => { setMode('forgot'); setErr(''); }}>Forgot password?</button><button onClick={() => { setMode('register'); setErr(''); }}>Create an account</button></>}
         {mode !== 'login' && <button onClick={() => { setMode('login'); setErr(''); }}>Back to sign in</button>}

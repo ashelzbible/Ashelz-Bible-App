@@ -16,6 +16,11 @@ const password = z.string().min(config.relaxedPasswords ? 4 : 10, `at least ${co
 const username = z.string().regex(/^[a-zA-Z0-9_.]{3,32}$/, '3-32 letters, digits, dot or underscore');
 const email = z.string().email().max(254).transform((s) => s.toLowerCase());
 const phone = z.string().regex(/^\+[1-9]\d{6,14}$/, 'use international format, e.g. +14155550123');
+/** "081 234 5678" or "+264 81 234 5678" -> "+264812345678"; null if it is not a phone number. Local numbers are read as Namibian. */
+function normalisePhone(input: string): string | null {
+  const n = input.replace(/[\s()-]/g, '').replace(/^00/, '+').replace(/^0/, '+264');
+  return /^\+[1-9]\d{6,14}$/.test(n) ? n : null;
+}
 const deviceInfo = { deviceName: z.string().min(1).max(80).default('Web browser'), platform: z.enum(['web', 'android', 'ios', 'windows', 'macos', 'linux']).default('web') };
 
 const COMMON = new Set(['password123', '1234567890', 'qwertyuiop', 'wazzupp123', 'huzit12345', 'password1234', '0123456789']);
@@ -131,7 +136,7 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post('/api/auth/register', async (req, reply) => {
     const body = parse(z.object({
-      username, password, displayName: z.string().trim().min(1).max(60),
+      username: username.optional(), password, displayName: z.string().trim().min(1).max(60),
       email: email.optional(), phone: phone.optional(), ...deviceInfo,
     }), req.body);
     if (!body.email && !body.phone) throw badRequest('validation_failed', 'email or phone required');
@@ -139,19 +144,22 @@ export async function authRoutes(app: FastifyInstance) {
     await rateLimit(`reg:${clientIp(req)}`, 10, 3600);
     const open = await one(`select enabled from feature_flags where key = 'registration_open'`);
     if (open && !open.enabled) throw forbidden('registration_closed');
-    if (!config.relaxedPasswords && (COMMON.has(body.password.toLowerCase()) || body.password.toLowerCase().includes(body.username.toLowerCase()))) throw badRequest('weak_password', 'Choose a less guessable password');
+    if (!config.relaxedPasswords && (COMMON.has(body.password.toLowerCase()) || (body.username !== undefined && body.password.toLowerCase().includes(body.username.toLowerCase())))) throw badRequest('weak_password', 'Choose a less guessable password');
 
     const hash = await hashPassword(body.password);
+    // Phone sign-up does not ask for a username. Never derive it from the number: usernames are visible to others.
+    const name = body.username ?? `user_${numericCode(6)}${numericCode(6)}`;
     let userId: string;
     try {
       userId = await tx(async (t) => {
-        const u = await t.one(`insert into users(email, phone, username, password_hash) values ($1,$2,$3,$4) returning id`, [body.email ?? null, body.phone ?? null, body.username, hash]);
+        const u = await t.one(`insert into users(email, phone, username, password_hash) values ($1,$2,$3,$4) returning id`, [body.email ?? null, body.phone ?? null, name, hash]);
         await t.q(`insert into user_profiles(user_id, display_name) values ($1,$2)`, [u.id, body.displayName]);
         return u.id as string;
       });
     } catch (e: any) {
       if (e.code === '23505') {
         if (String(e.constraint).includes('username')) throw conflict('username_taken', 'That username is taken');
+        if (String(e.constraint).includes('phone')) throw conflict('account_exists', 'That phone number already has an account. Sign in instead.');
         throw conflict('account_exists', 'An account with those details already exists');
       }
       throw e;
@@ -186,18 +194,19 @@ export async function authRoutes(app: FastifyInstance) {
   app.post('/api/auth/login', async (req) => {
     const body = parse(z.object({ identifier: z.string().min(3).max(254), password: z.string().min(1).max(200), mfaCode: z.string().regex(/^\d{6}$/).optional(), ...deviceInfo }), req.body);
     const id = body.identifier.trim().toLowerCase();
+    const asPhone = normalisePhone(body.identifier);
     await rateLimit(`login-ip:${clientIp(req)}`, 30, 600);
-    await rateLimit(`login-id:${id}`, 10, 600);
+    await rateLimit(`login-id:${asPhone ?? id}`, 10, 600);
     const u = await one(
-      `select id, password_hash, status, failed_logins, locked_until, mfa_enabled, mfa_secret from users where email = $1 or lower(username) = $1 or (phone = $2 and phone_verified_at is not null)`,
-      [id, body.identifier.trim()]);
+      `select id, password_hash, status, failed_logins, locked_until, mfa_enabled, mfa_secret from users where email = $1 or lower(username) = $1 or phone = $2`,
+      [id, asPhone]);
     // Always run a hash verification so timing does not reveal whether the account exists.
     const ok = await verifyPassword(u?.password_hash ?? '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$Zm9vYmFyYmF6cXV4Zm9vYmFyYmF6cXV4Zm9vYmFyYmE', body.password);
-    if (!u || u.status === 'deleted') throw unauthorized('invalid_credentials', 'Incorrect login details. Check your username, email or password.');
+    if (!u || u.status === 'deleted') throw unauthorized('invalid_credentials', 'Incorrect login details. Check your phone number and password.');
     if (u.locked_until && u.locked_until > new Date()) throw unauthorized('account_locked', 'Too many failed attempts. Try again later.');
     if (!ok) {
       await q(`update users set failed_logins = failed_logins + 1, locked_until = case when failed_logins + 1 >= 5 then now() + interval '15 minutes' else locked_until end where id = $1`, [u.id]);
-      throw unauthorized('invalid_credentials', 'Incorrect login details. Check your username, email or password.');
+      throw unauthorized('invalid_credentials', 'Incorrect login details. Check your phone number and password.');
     }
     if (u.status === 'suspended') throw forbidden('account_suspended', 'This account is suspended. You can submit an appeal.');
     if (u.mfa_enabled) {
