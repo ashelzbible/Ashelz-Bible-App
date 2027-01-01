@@ -169,7 +169,7 @@ function EventCard({ m }: { m: Msg }) {
   const e = m.meta; const d = new Date(e.startsAt);
   const ics = () => {
     const f = (x: Date) => x.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
-    const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Wazzupp//EN', 'BEGIN:VEVENT', `UID:${m.id}@wazzupp`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(d)}`, `DTEND:${f(new Date(d.getTime() + 3600000))}`, `SUMMARY:${String(e.title).replace(/[\r\n]/g, ' ')}`, e.location ? `LOCATION:${String(e.location).replace(/[\r\n]/g, ' ')}` : '', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+    const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HuZiT//EN', 'BEGIN:VEVENT', `UID:${m.id}@wazzupp`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(d)}`, `DTEND:${f(new Date(d.getTime() + 3600000))}`, `SUMMARY:${String(e.title).replace(/[\r\n]/g, ' ')}`, e.location ? `LOCATION:${String(e.location).replace(/[\r\n]/g, ' ')}` : '', 'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/calendar' })); a.download = 'event.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
   return (

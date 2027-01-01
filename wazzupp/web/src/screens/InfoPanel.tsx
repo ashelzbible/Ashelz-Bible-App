@@ -67,7 +67,7 @@ export function InfoPanel({ conv, members, onClose, embedded }: { conv: Conv; me
           {!isGroup ? <div className="info-row"><Icon name="star" size={20} /><span className="grow">Favourite</span><Toggle checked={conv.favorite} label="Favourite" onChange={(v) => guard(patchState(conv.id, { favorite: v }))} /></div> : null}
         </div>
         <div className="info-card">
-          <div className="info-row top"><Icon name="lock" size={20} /><span className="grow"><b>Privacy and security</b><small className="muted" style={{ display: 'block', lineHeight: 1.4 }}>Messages are encrypted in transit (TLS) and protected by server-side access control. End-to-end encryption is not enabled yet, so Wazzupp&apos;s servers can technically read message content.</small></span></div>
+          <div className="info-row top"><Icon name="lock" size={20} /><span className="grow"><b>Privacy and security</b><small className="muted" style={{ display: 'block', lineHeight: 1.4 }}>Messages are encrypted in transit (TLS) and protected by server-side access control. End-to-end encryption is not enabled yet, so HuZiT&apos;s servers can technically read message content.</small></span></div>
         </div>
 
         {isGroup ? <div className="info-card">
@@ -156,7 +156,7 @@ function InviteDialog({ convId, staff, onClose }: { convId: string; staff: boole
       <p className="muted">Anyone with the link can join. Links expire after 7 days and can be revoked at any time. The link is shown once.</p>
       {link ? <div className="stack-sm"><input className="input" readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" />
         <div className="row"><button className="btn btn-primary" onClick={() => navigator.clipboard.writeText(link.url).then(() => toast('Link copied'))}><Icon name="copy" size={18} />Copy link</button>
-          {navigator.share ? <button className="btn btn-outline" onClick={() => navigator.share({ title: 'Join me on Wazzupp', url: link.url }).catch(() => {})}><Icon name="share" size={18} />Share</button> : null}</div></div>
+          {navigator.share ? <button className="btn btn-outline" onClick={() => navigator.share({ title: 'Join me on HuZiT', url: link.url }).catch(() => {})}><Icon name="share" size={18} />Share</button> : null}</div></div>
         : <button className="btn btn-primary" onClick={make}><Icon name="link" size={18} />Create invite link</button>}
       {list.length ? <div className="stack-sm"><h4 className="list-sub">Active links</h4>{list.map((i) => <div key={i.id} className="row"><span className="grow"><small>Created {new Date(i.created_at).toLocaleDateString()} · {i.uses} used{i.max_uses ? ` of ${i.max_uses}` : ''}</small></span><button className="btn btn-danger-ghost btn-sm" onClick={async () => { await guard(api.del(`/api/invites/${i.id}`)); if (link?.id === i.id) setLink(null); void load(); }}>Revoke</button></div>)}</div> : null}
     </Dialog>

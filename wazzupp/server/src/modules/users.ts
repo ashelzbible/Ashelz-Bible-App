@@ -239,7 +239,7 @@ export async function userRoutes(app: FastifyInstance) {
       q(`select name, platform, created_at, last_seen_at from devices where user_id = $1 and revoked_at is null`, [me]),
       q(`select kind, body, caption, created_at from status_updates where user_id = $1`, [me]),
     ]);
-    reply.header('Content-Disposition', 'attachment; filename="wazzupp-export.json"');
+    reply.header('Content-Disposition', 'attachment; filename="huzit-export.json"');
     return { exportedAt: new Date().toISOString(), account: user, contacts: contacts.rows, conversations: convs.rows, messagesSent: sent.rows, devices: devices.rows, statuses: statuses.rows,
       note: 'Contains your account data and messages you sent. Messages from other people belong to them and are not included.' };
   });

@@ -30,10 +30,10 @@ Calls go phone to phone when they can. Behind mobile data (carrier NAT) or stric
 
 1. **Cloudflare Realtime TURN** (credentials API). Create a TURN key in the Cloudflare dashboard (Realtime → TURN), then set
    `ICE_API_URL=https://rtc.live.cloudflare.com/v1/turn/keys/<TURN_KEY_ID>/credentials/generate-ice-servers` and `ICE_API_TOKEN=<TURN key API token>`.
-   Wazzupp calls it from the server (the token never reaches the browser), refreshes every 30 minutes and drops the port-53 URLs that browsers time out on.
+   HuZiT calls it from the server (the token never reaches the browser), refreshes every 30 minutes and drops the port-53 URLs that browsers time out on.
    Check Cloudflare's current pricing and whether your account needs a card before relying on it.
 2. **Metered** (credentials API). Create an app at metered.ca, then set `ICE_API_URL=https://<yourapp>.metered.live/api/v1/turn/credentials?apiKey=<API_KEY>` and leave `ICE_API_TOKEN` empty. The URL holds a key, so keep it in the host's secret settings only.
-3. **Metered Open Relay "static auth"** (no account). It speaks the same coturn shared-secret scheme Wazzupp already uses:
+3. **Metered Open Relay "static auth"** (no account). It speaks the same coturn shared-secret scheme HuZiT already uses:
    `TURN_URLS=turn:staticauth.openrelay.metered.ca:80,turn:staticauth.openrelay.metered.ca:443,turns:staticauth.openrelay.metered.ca:443?transport=tcp` and `TURN_SECRET=<the shared secret published on metered.ca/tools/openrelay>`.
    That secret is public, so anyone can use the relay and it is rate-limited: fine for trying calls, not for production.
 4. **Your own coturn** with `use-auth-secret`: `TURN_URLS=turn:turn.example.com:3478,turns:turn.example.com:5349` and `TURN_SECRET=<static-auth-secret>`.

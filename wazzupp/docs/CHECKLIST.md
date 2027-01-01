@@ -12,14 +12,14 @@ Test evidence at the time of writing (all run in this repository):
 | Browser end-to-end | `npm run e2e` | **14 / 14 pass** (two real Chromium instances, fake camera/mic) |
 
 ## Phase 1: foundation
-- [x] Repository inspected; the existing Bible app is untouched (Wazzupp lives in `wazzupp/`; no root file changed, including the integrity-hashed README)
+- [x] Repository inspected; the existing Bible app is untouched (HuZiT lives in `wazzupp/`; no root file changed, including the integrity-hashed README)
 - [x] Design tokens + component system (`web/src/styles`), light and dark themes
 - [x] Auth, sessions, devices, PostgreSQL schema + migrations (idempotent re-run tested), documented API
 
 ## Phase 2: responsive UI: **Built** (screenshots compared to the reference; see docs/DESIGN.md)
 - [x] Desktop (rail + list + conversation + info panel), tablet (split panes), phone (bottom nav, ringed status row, unread badges)
 - [x] No horizontal overflow at 360/390/768/820/1180/1440/1920 px across main screens (e2e test)
-- [ ] Not pixel-identical: the reference uses stock photographs and a third-party-style logo. Avatars are initials or uploads, and the supplied Wazzupp logo is used.
+- [ ] Not pixel-identical: the reference uses stock photographs and a third-party-style logo. Avatars are initials or uploads, and the supplied HuZiT logo is used.
 - [ ] Native iOS/Android/Windows/macOS apps are **not built**; the PWA is installable on all of them. Capacitor/Tauri packaging is the next step.
 
 ## Phase 3: messaging core: **Done**

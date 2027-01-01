@@ -187,7 +187,7 @@ describe('licensed music catalogue', () => {
     assert.equal(item.audioUrl, r.results[0].previewUrl); assert.equal(item.audioTitle, 'Easy · Someone');
     (config as any).jamendoClientId = '';
     const own = (await a.get('/api/music/catalog')).body; assert.deepEqual(own.results.map((t: any) => t.title), ['Music 1'], 'built-in songs are always offered');
-    assert.equal((await a.post('/api/status', { kind: 'image', mediaId: img.body.media.id, audioUrl: own.results[0].previewUrl, audioTitle: 'Music 1 · Wazzupp' })).status, 201, 'built-in songs work without Jamendo');
+    assert.equal((await a.post('/api/status', { kind: 'image', mediaId: img.body.media.id, audioUrl: own.results[0].previewUrl, audioTitle: 'Music 1 · HuZiT' })).status, 201, 'built-in songs work without Jamendo');
     assert.equal((await a.post('/api/status', { kind: 'image', mediaId: img.body.media.id, audioUrl: '/music/not-a-song.mp3' })).status, 400);
   });
 });

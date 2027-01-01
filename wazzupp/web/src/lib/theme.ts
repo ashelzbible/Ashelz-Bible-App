@@ -6,7 +6,7 @@ export function applyAppearance(a: Partial<Pick<Settings['appearance'], 'theme' 
     const t = a?.theme ?? 'system';
     const dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
     root.dataset.theme = dark ? 'dark' : 'light';
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#052E2B' : '#003B32');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0B1014' : '#FFFFFF');
   };
   set();
   root.dataset.font = a?.fontSize ?? 'md';

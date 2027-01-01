@@ -39,7 +39,7 @@ export function KeypadDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     try {
       const r = await api.get(`/api/users/search?q=${encodeURIComponent(n)}`);
-      if (!r.users.length) { toast('No Wazzupp account was found for that number. People must allow being found by phone.', 'error'); return; }
+      if (!r.users.length) { toast('No HuZiT account was found for that number. People must allow being found by phone.', 'error'); return; }
       onClose(); await callContact(r.users[0].id, kind);
     } catch { toast('Could not look up that number', 'error'); } finally { setBusy(false); }
   };

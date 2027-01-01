@@ -1,32 +1,32 @@
-/* Wazzupp design tokens. Brand values come straight from the brief; semantic tokens map them to roles. */
+/* HuZiT design tokens. Brand values come straight from the brief; semantic tokens map them to roles. */
 :root {
   /* Brand palette */
   --wz-deep-emerald: #003B32;
   --wz-dark-forest: #052E2B;
-  --wz-primary: #00A884;
-  --wz-mint: #25D9A0;
-  --wz-pale-mint: #D9FBEA;
+  --wz-primary: #1DAA61;
+  --wz-mint: #25D366;
+  --wz-pale-mint: #D8FDD2;
   --wz-white: #FFFFFF;
-  --wz-text: #111B21;
-  --wz-text-2: #667781;
-  --wz-bg: #F7F9F8;
+  --wz-text: #0A0A0A;
+  --wz-text-2: #5B6368;
+  --wz-bg: #FFFFFF;
   --wz-dark-bg: #101817;
-  --wz-border: #DDE5E1;
+  --wz-border: #E9EBEA;
   --wz-bubble-in: #FFFFFF;
   --wz-bubble-out: #D9FDD3;
-  --wz-danger: #E5484D;
+  --wz-danger: #EA0038;
 
   /* Derived (measured from the reference): deeper green for small text/badges on white, tick blue, header green */
-  --wz-primary-deep: #00805F;
-  --wz-header-green: #0B4A3C;
-  --wz-tick: #2FA4DE;
+  --wz-primary-deep: #1B8755;
+  --wz-header-green: #FFFFFF;
+  --wz-tick: #007BFC;
 
   /* Semantic */
   --bg-app: var(--wz-bg);
   --surface: var(--wz-white);
-  --surface-2: #F2F4F5;
-  --surface-hover: #EEF1F0;
-  --surface-sunken: #F0F3F2;
+  --surface-2: #F7F5F3;
+  --surface-hover: #F6F5F4;
+  --surface-sunken: #F6F5F4;
   --text: var(--wz-text);
   --text-2: var(--wz-text-2);
   --text-on-accent: #fff;
@@ -44,13 +44,13 @@
   --bubble-in: var(--wz-bubble-in);
   --bubble-out: var(--wz-bubble-out);
   --bubble-text: var(--wz-text);
-  --bubble-meta: #7C8B93;
-  --wallpaper-bg: #EAE4DE;
+  --bubble-meta: #667781;
+  --wallpaper-bg: #F5F1EB;
   --wallpaper-ink: rgba(120, 100, 80, .11);
   --header-mobile: var(--wz-header-green);
   --overlay: rgba(6, 20, 18, .5);
   --call-bg: radial-gradient(120% 90% at 50% 20%, #0F4A40 0%, #07312C 45%, #031917 100%);
-  --focus: 0 0 0 3px rgba(0, 168, 132, .35);
+  --focus: 0 0 0 3px rgba(29, 170, 97, .35);
 
   --sh-bubble: 0 1px 1px rgba(11, 20, 26, .10);
   --sh-card: 0 1px 2px rgba(0, 59, 50, .06), 0 4px 14px rgba(0, 59, 50, .06);
@@ -66,28 +66,29 @@
 }
 
 :root[data-theme='dark'] {
-  --bg-app: var(--wz-dark-bg);
-  --surface: #162321;
-  --surface-2: #1B2B28;
-  --surface-hover: #213330;
-  --surface-sunken: #121D1B;
-  --text: #E8F0EE;
-  --text-2: #8CA09B;
-  --border: #263836;
-  --accent-soft: #0E3A31;
-  --accent-deep: #25D9A0;
+  --bg-app: #0B1014;
+  --surface: #0B1014;
+  --surface-2: #12181C;
+  --surface-hover: #1D2428;
+  --surface-sunken: #1D2428;
+  --text: #FAFAFA;
+  --text-2: #A5ACB0;
+  --border: #22292D;
+  --accent-soft: #103529;
+  --accent-deep: #21C063;
   --rail-bg: linear-gradient(180deg, #052E2B 0%, #04231F 55%, #031A18 100%);
-  --bubble-in: #1F2F2C;
-  --bubble-out: #06493F;
-  --bubble-text: #E8F0EE;
-  --bubble-meta: #8FA7A1;
-  --wallpaper-bg: #0B1514;
+  --bubble-in: #242626;
+  --bubble-out: #144D37;
+  --bubble-text: #FAFAFA;
+  --bubble-meta: #A5B3AD;
+  --wallpaper-bg: #0B1014;
   --wallpaper-ink: rgba(255, 255, 255, .045);
-  --header-mobile: #052E2B;
+  --header-mobile: #0B1014;
   --wz-tick: #53BDEB;
   --sh-bubble: 0 1px 1px rgba(0, 0, 0, .35);
   --sh-card: 0 1px 2px rgba(0, 0, 0, .3);
   --sh-pop: 0 10px 40px rgba(0, 0, 0, .55);
   --overlay: rgba(0, 0, 0, .62);
+  --accent: #21C063;
   color-scheme: dark;
 }

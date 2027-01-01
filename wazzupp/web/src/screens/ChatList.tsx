@@ -12,7 +12,6 @@ import { PaneFrame } from './Frame.tsx';
 import { patchState, guard, markAllRead } from '../lib/actions.ts';
 import { Ticks } from './Bubble.tsx';
 import { NewChatDialog, NewGroupDialog, NewCommunityDialog, BroadcastDialog } from './Dialogs.tsx';
-import { StatusStrip } from './Status.tsx';
 
 function lastPreview(c: Conv, meId: string, nameOf: (id: string) => string) {
   const m = c.lastMessage;
@@ -100,7 +99,6 @@ export function ChatList() {
   const [filter, setFilter] = useState<Filter>('all');
   const [q, setQ] = useState('');
   const [showArchived, setShowArchived] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const [dlg, setDlg] = useState<null | 'chat' | 'group' | 'community' | 'broadcast'>(null);
   const [hits, setHits] = useState<Msg[] | null>(null);
   const ctx = ConvContextMenu();
@@ -131,13 +129,12 @@ export function ChatList() {
   const open = (id: string) => go(`chats/${id}`);
   const search = (
     <div className={layout === 'desktop' ? 'rail-search' : 'm-search'}>
-      <Icon name="search" size={18} /><input autoFocus={layout === 'mobile'} aria-label="Search chats" placeholder={layout === 'desktop' ? 'Search or start new chat' : 'Search'} value={q} onChange={(e) => setQ(e.target.value)} />
+      <Icon name="search" size={18} /><input aria-label="Search chats" placeholder={layout === 'desktop' ? 'Search or start new chat' : 'Search'} value={q} onChange={(e) => setQ(e.target.value)} />
       {q ? <button className="icon-btn" onClick={() => setQ('')} aria-label="Clear search"><Icon name="x" size={16} /></button> : null}
     </div>
   );
   const actions = (<>
     {layout === 'desktop' ? <button className="icon-btn on-dark" onClick={() => setDlg('chat')} aria-label="New chat" title="New chat"><Icon name="chat-plus" /></button> : null}
-    {layout === 'mobile' ? <button className="icon-btn on-dark" onClick={() => setSearchOpen((v) => !v)} aria-label="Search"><Icon name="search" /></button> : null}
     {layout !== 'desktop' ? <button className="icon-btn on-dark" onClick={() => go('status/new/camera')} aria-label="Camera" title="Camera: post a photo or video status"><Icon name="camera" /></button> : null}
     <button className="icon-btn on-dark" aria-label="More options" onClick={(e) => menu.open([
       { label: 'New group', icon: 'users', onClick: () => setDlg('group') },
@@ -147,7 +144,6 @@ export function ChatList() {
       { label: 'Read all', icon: 'check-check', onClick: () => void markAllRead() },
       { label: 'Settings', icon: 'settings', onClick: () => go('settings') },
     ], e)}><Icon name="more" /></button>
-    {layout === 'tablet' ? null : null}
   </>);
   const filters = (<>
     {(['all', 'unread', 'favorites', 'groups'] as const).map((f) => <button key={f} className="chip" aria-pressed={filter === f && !showArchived} onClick={() => { setFilter(f); setShowArchived(false); }}>{f[0].toUpperCase() + f.slice(1)}</button>)}
@@ -168,7 +164,7 @@ export function ChatList() {
   );
   return (
     <>
-      <PaneFrame title="Wazzupp" search={layout === 'mobile' && !searchOpen && !q ? undefined : search} actions={actions} filters={filters} strip={layout === 'mobile' && !q ? <StatusStrip /> : undefined}>{body}</PaneFrame>
+      <PaneFrame title={layout === 'mobile' ? 'HuZiT' : 'Chats'} plain brand search={search} actions={actions} filters={filters}>{body}</PaneFrame>
       {layout !== 'desktop' ? <button className="fab" onClick={() => setDlg('chat')} aria-label="New chat"><Icon name="chat-plus" size={24} /></button> : null}
       {ctx.node}{menu.node}
       {dlg === 'chat' ? <NewChatDialog onClose={() => setDlg(null)} onGroup={() => setDlg('group')} onCommunity={() => setDlg('community')} /> : null}

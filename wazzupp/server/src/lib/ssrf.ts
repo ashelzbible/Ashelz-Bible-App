@@ -35,7 +35,7 @@ export async function fetchPreview(raw: string): Promise<Preview | null> {
   let url = await assertPublicUrl(raw);
   let res: Response | null = null;
   for (let i = 0; i < 4; i++) {
-    res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(4000), headers: { 'user-agent': 'WazzuppLinkPreview/1.0', accept: 'text/html' } });
+    res = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(4000), headers: { 'user-agent': 'HuZiTLinkPreview/1.0', accept: 'text/html' } });
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { url = await assertPublicUrl(new URL(res.headers.get('location')!, url).toString()); continue; }
     break;
   }

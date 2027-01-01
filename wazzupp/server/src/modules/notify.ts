@@ -71,7 +71,7 @@ export async function notifyNewMessage(args: { conversationId: string; kind: str
     if (await hub.isOnline(r.user_id)) { await q(`update notifications set push_state = 'none' where id = $1`, [n.rows[0].id]); continue; } // live socket shows it in-app
     const showPreview = s.notifications.previews;
     await pushToUser(r.user_id, n.rows[0].id, {
-      title: showPreview ? (isDirect ? args.senderName : `${args.senderName} @ ${args.title ?? 'Group'}`) : 'Wazzupp',
+      title: showPreview ? (isDirect ? args.senderName : `${args.senderName} @ ${args.title ?? 'Group'}`) : 'HuZiT',
       body: showPreview ? preview(args.msgKind, args.text) : 'New message',
       tag: `conv:${args.conversationId}`,
       data: { conversationId: args.conversationId },

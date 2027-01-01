@@ -1,0 +1,74 @@
+/* The phone- and web-messenger look: white surfaces, one green, quiet greys. Loaded last, so it settles any older rule. */
+:root { --nav-pill: #D8FDD2; --chip-on: #D8FDD2; --chip-on-text: #15603E; --field: #F6F5F4; }
+:root[data-theme='dark'] { --nav-pill: #103529; --chip-on: #103529; --chip-on-text: #D9FDD3; --field: #1D2428; }
+.wallpaper { background-size: 412px 412px; }
+
+/* app bars */
+.app-bar, .app-bar.plain { background: var(--surface); color: var(--text); padding: calc(8px + var(--safe-top)) 6px 6px 16px; gap: 6px; backdrop-filter: none; }
+.app-bar h1, .app-bar.plain h1 { font-size: calc(24px * var(--fs)); font-weight: 500; letter-spacing: 0; }
+.app-bar.brand h1 { color: var(--accent); font-weight: 700; font-size: calc(26px * var(--fs)); letter-spacing: -.02em; }
+:root[data-theme='dark'] .app-bar.brand h1 { color: var(--text); }
+.app-bar .icon-btn.on-dark { color: var(--text); } .app-bar .icon-btn.on-dark:hover { background: var(--surface-hover); }
+.app-bar .m-search, .call-search { height: 46px; border-radius: 23px; background: var(--field); color: var(--text-2); border: 0; margin: 0 10px 0 0; padding: 0 16px; gap: 12px; }
+.call-search { margin: 4px 16px 0; }
+.app-bar .m-search input, .call-search input { color: var(--text); } .app-bar .m-search input::placeholder, .call-search input::placeholder { color: var(--text-2); }
+.app-bar .m-search .icon-btn { color: var(--text-2); }
+
+/* filter chips: outlined, pale green when on */
+.app.mobile .filters { padding: 6px 16px 8px; gap: 6px; }
+.chip { height: 34px; background: transparent; border: 1px solid var(--border); color: var(--text-2); font-size: calc(15px * var(--fs)); }
+.chip[aria-pressed='true'], .chip.active, :root[data-theme='dark'] .chip[aria-pressed='true'], :root[data-theme='dark'] .chip.active { background: var(--chip-on); color: var(--chip-on-text); border-color: transparent; }
+
+/* chat list */
+.app.mobile .conv-row { padding: 9px 16px; gap: 14px; min-height: 70px; } .conv-row::after { display: none; }
+.app.mobile .conv-name { color: var(--text); font-size: calc(17.5px * var(--fs)); } .conv-name.strong { font-weight: 500; }
+.app.mobile .conv-name.missed { color: var(--danger); }
+.app.mobile .conv-prev, .app.mobile .conv-time { color: var(--text-2); } .app.mobile .conv-time { font-weight: 400; }
+.conv-time.unread, .app.mobile .conv-time.unread { color: var(--accent-deep); font-weight: 500; }
+.badge, .bn-ico .badge, .app.desktop .rail-dot { background: var(--accent); color: #fff; font-style: normal; font-weight: 600; } :root[data-theme='dark'] .badge { color: #0B1014; }
+.badge.muted { background: color-mix(in srgb, var(--text-2) 55%, var(--surface)); }
+.conv-row .avatar, .avatar { box-shadow: none; }
+
+/* floating buttons and tab bar */
+.fab { background: var(--accent); border-radius: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, .22), 0 4px 10px rgba(0, 0, 0, .1); } :root[data-theme='dark'] .fab { color: #0B1014; }
+.fab.fab-small { background: var(--field); color: var(--text-2); } :root[data-theme='dark'] .fab.fab-small { color: var(--text); }
+.bottom-nav { background: var(--surface); backdrop-filter: none; padding: 8px 4px calc(8px + var(--safe-bottom)); }
+.bottom-nav button, :root[data-theme='dark'] .bottom-nav button { color: var(--text); font-size: calc(14px * var(--fs)); font-weight: 500; }
+.bottom-nav button.active, :root[data-theme='dark'] .bottom-nav button.active { color: var(--text); font-weight: 700; }
+.bottom-nav button.active .bn-ico, :root[data-theme='dark'] .bottom-nav button.active .bn-ico { background: var(--nav-pill); color: var(--chip-on-text); }
+
+/* conversation */
+.app.mobile .conv-head { background: var(--surface); color: var(--text); height: calc(58px + var(--safe-top)); }
+.app.mobile .conv-head .icon-btn.on-head { color: var(--text); } .app.mobile .head-text small { color: var(--text-2); }
+.app.mobile .head-text b { font-weight: 500; font-size: calc(18px * var(--fs)); }
+.app.mobile .search-head .head-search { background: var(--field); color: var(--text); } .app.mobile .search-head small { color: var(--text-2); }
+.bubble { border-radius: 12px; box-shadow: 0 1px .5px rgba(11, 20, 26, .13); } .bubble.bare { box-shadow: none; }
+.app.mobile .composer-wrap { background: transparent; } .app.mobile .conv-main-col, .app.mobile .conv { background-color: var(--wallpaper-bg); }
+.app.mobile .composer { padding: 5px 6px calc(6px + var(--safe-bottom)); gap: 5px; }
+.app.mobile .cbox { border-radius: 24px; } .app.mobile .cbox .icon-btn { color: var(--text-2); }
+.app.mobile .composer .send-btn { width: 48px; height: 48px; box-shadow: none; }
+.send-btn:hover:not(:disabled) { background: var(--accent-deep); } .app.desktop .composer .send-btn:hover:not(:disabled) { background: rgba(0, 0, 0, .06); }
+.reacts button, .reacts button.mine { background: var(--surface); border: 0; }
+
+/* buttons, menus and dialogs */
+.btn-primary { background: var(--accent); box-shadow: none; } .btn-primary:hover:not(:disabled) { background: var(--accent-deep); } :root[data-theme='dark'] .btn-primary { color: #0B1014; }
+.menu { border-radius: 14px; }
+.list-card, .set-card { box-shadow: none; } .section-h { font-size: calc(20px * var(--fs)); font-weight: 500; }
+
+/* tablet and computer: same palette around the rail, list and conversation */
+.app.desktop .rail, .app.desktop .welcome { background: var(--surface-2); }
+.app.desktop .conv-head { background: var(--surface); } .app.desktop .left-col, .app.desktop .rail { border-color: var(--border); }
+.app.desktop .rail-item { border-radius: 50%; width: 44px; } .app.desktop .rail-item.active { background: rgba(0, 0, 0, .07); color: var(--text); } .app.desktop .rail-item.active::before { display: none; }
+:root[data-theme='dark'] .app.desktop .rail-item.active { background: rgba(255, 255, 255, .1); }
+.app.desktop .pane-title { color: var(--text); } .app.desktop.tab-chats .pane-title { color: var(--accent); }
+.app.desktop .rail-search { height: 40px; border-radius: 20px; border: 0; background: var(--field); } .app.desktop .rail-search:focus-within { background: var(--surface); box-shadow: 0 0 0 2px var(--accent); }
+.app.desktop .filters { padding: 2px 14px 8px; }
+.app.desktop .list-card .conv-row { margin: 0 10px; width: calc(100% - 20px); border-radius: 12px; padding: 9px 12px; }
+.app.desktop .list-card .conv-row:hover { background: var(--surface-hover); } .app.desktop .list-card .conv-row.sel { background: color-mix(in srgb, var(--text) 7%, var(--surface)); }
+.app.desktop .composer-wrap { background: transparent; } .app.desktop .composer { padding: 6px 14px 12px; }
+.app.desktop .cbox { background: var(--surface); border-radius: 26px; padding: 3px 6px; box-shadow: 0 1px 2px rgba(11, 20, 26, .12); } .app.desktop .cbox .composer-input { background: transparent; }
+.app.desktop .composer .send-btn, .app.desktop .composer .send-btn:not([aria-label='Record voice message']) { width: 50px; height: 50px; background: var(--accent); color: #fff; } .app.desktop .composer .send-btn:hover:not(:disabled) { background: var(--accent-deep); }
+.welcome { border-bottom: 0; }
+.set-menu .set-ico, .set-row .set-ico { background: none; color: var(--text-2); } .set-menu .set-ico.danger, .set-row .set-ico.danger { color: var(--danger); }
+:root[data-theme='dark'] .cbox, :root[data-theme='dark'] .app.desktop .cbox { background: #242626; }
+:root[data-theme='dark'] .app.mobile .conv-time.unread { color: var(--accent); }

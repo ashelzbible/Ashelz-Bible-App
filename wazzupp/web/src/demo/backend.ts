@@ -1,5 +1,5 @@
 /**
- * In-page demo backend. Replaces fetch('/api/...') and WebSocket('/ws') so the real Wazzupp client runs with no server.
+ * In-page demo backend. Replaces fetch('/api/...') and WebSocket('/ws') so the real HuZiT client runs with no server.
  * Everything lives in memory and resets on reload. Contacts reply with canned messages so the UI feels alive.
  * This file is used ONLY by the demo build; the real app talks to the real server.
  */
@@ -22,7 +22,7 @@ const people: Person[] = [
   { id: 'u-mom', username: 'mom', displayName: 'Mom', statusText: 'Call me when you can', replies: ['Love you ❤️', 'Dinner at 7, don’t be late', 'Did you eat?'] },
   { id: 'u-alexr', username: 'alexr', displayName: 'Alex Rivera', statusText: 'Heads down', replies: ['Agenda is in the doc', 'Let’s sync at 11', 'Good call'] },
   { id: 'u-priya', username: 'priya', displayName: 'Priya Nair', statusText: 'New here', replies: ['Hi! Nice to meet you 👋', 'Thanks for reaching out'] },
-  { id: 'u-tom', username: 'tom', displayName: 'Tom Becker', statusText: 'Hey there! I am using Wazzupp.', replies: ['Hey!', 'What’s up?'] },
+  { id: 'u-tom', username: 'tom', displayName: 'Tom Becker', statusText: 'Hey there! I am using HuZiT.', replies: ['Hey!', 'What’s up?'] },
 ];
 const P = (id: string) => people.find((p) => p.id === id)!;
 const contactIds = ['u-sarah', 'u-david', 'u-lisa', 'u-john', 'u-anna', 'u-mom', 'u-alexr'];
@@ -350,7 +350,7 @@ route('GET', '/api/calls/ice', () => ({ iceServers: [], ttlSeconds: 3600, turnCo
 
 const commDto = (c: Comm) => ({ id: c.id, name: c.name, description: c.description, visibility: c.visibility, avatarMediaId: null, members: c.members.length + 1, role: c.role, announcementConversationId: c.announce, createdAt: iso(Date.now() - 5 * 86400000),
   groups: c.groups.map((gid) => { const g = convs.get(gid)!; return { id: g.id, title: g.title, avatarMediaId: null, kind: g.kind, memberCount: g.members.length, joined: true }; }) });
-route('GET', '/api/communities/discover', ({ q }) => { const t = (q.get('q') ?? '').toLowerCase(); return { communities: [{ id: 'c-open', name: 'Open Source Club', description: '', avatarMediaId: null, members: 128 }].filter((c) => c.name.toLowerCase().includes(t)), channels: [{ id: 'ch-news', title: 'Wazzupp News', description: '', avatarMediaId: null, members: 4210 }].filter((c) => c.title.toLowerCase().includes(t)) }; });
+route('GET', '/api/communities/discover', ({ q }) => { const t = (q.get('q') ?? '').toLowerCase(); return { communities: [{ id: 'c-open', name: 'Open Source Club', description: '', avatarMediaId: null, members: 128 }].filter((c) => c.name.toLowerCase().includes(t)), channels: [{ id: 'ch-news', title: 'HuZiT News', description: '', avatarMediaId: null, members: 4210 }].filter((c) => c.title.toLowerCase().includes(t)) }; });
 route('GET', '/api/communities', () => ({ communities: comms.map(commDto) }));
 route('GET', '/api/communities/:id', ({ m }) => { const c = comms.find((x) => x.id === m[1]); if (!c) throw new Err(404, 'community_not_found'); return { community: commDto(c) }; });
 route('GET', '/api/communities/:id/members', ({ m }) => { const c = comms.find((x) => x.id === m[1])!; return { members: [{ id: ME, username: 'alex', displayName: 'Alex Morgan', avatarMediaId: null, role: 'owner' }, ...c.members.map((id) => ({ id, username: P(id).username, displayName: P(id).displayName, avatarMediaId: null, role: 'member' }))] }; });

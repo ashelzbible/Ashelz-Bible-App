@@ -1,8 +1,8 @@
-# Wazzupp
+# HuZiT
 
 **Connect. Communicate. Collaborate.** A cross-device messaging and calling platform: real-time chat, groups, communities and channels, status updates, voice and video calls, media sharing, multi-device sync, notifications and a trust-and-safety console.
 
-> Wazzupp is an independent product. It is not affiliated with WhatsApp or any other messaging brand, and uses no third-party trademarks or assets.
+> HuZiT is an independent product. It is not affiliated with WhatsApp or any other messaging brand, and uses no third-party trademarks or assets.
 
 This directory is a self-contained workspace inside the repository. The existing Ashelz Bible App (the static site at the repository root) is untouched.
 

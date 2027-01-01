@@ -188,7 +188,7 @@ describe('notifications', () => {
     assert.equal(sent.length, 1); assert.equal(sent[0].p.body, 'Meeting at 11am'); assert.equal(sent[0].p.title, a.user.displayName);
     await b.patch('/api/me/settings', { patch: { notifications: { previews: false } } });
     await say(a, conv, 'Super private text');
-    assert.equal(sent[1].p.body, 'New message'); assert.equal(sent[1].p.title, 'Wazzupp');
+    assert.equal(sent[1].p.body, 'New message'); assert.equal(sent[1].p.title, 'HuZiT');
     assert.ok(!JSON.stringify(sent[1]).includes('private'), 'no content in a generic push');
     await b.patch(`/api/conversations/${conv}/state`, { mutedUntil: 'forever' });
     await say(a, conv, 'muted'); assert.equal(sent.length, 2);
@@ -273,7 +273,7 @@ describe('communities and channels', () => {
 
   it('broadcast channels: public discovery, subscribe, owner-only posting', async () => {
     const owner = await newUser(ctx, 'owner'); const fan = await newUser(ctx, 'fan');
-    const ch = (await owner.post('/api/groups', { title: 'Wazzupp News', kind: 'channel', isPublic: true })).body.conversation;
+    const ch = (await owner.post('/api/groups', { title: 'HuZiT News', kind: 'channel', isPublic: true })).body.conversation;
     assert.equal(ch.kind, 'channel');
     assert.equal((await fan.get('/api/communities/discover?q=News')).body.channels.length, 1);
     assert.equal((await fan.post(`/api/channels/${ch.id}/subscribe`)).status, 200);

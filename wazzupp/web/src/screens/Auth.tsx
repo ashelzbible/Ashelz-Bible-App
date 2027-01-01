@@ -18,7 +18,7 @@ function Shell({ children, title, sub }: { children: ReactNode; title: string; s
     <div className="auth">
       <aside className="auth-brand">
         <div className="auth-brand-inner">
-          <div className="row" style={{ gap: 14 }}><Logo size={64} /><span className="auth-word">Wazzupp</span></div>
+          <div className="row" style={{ gap: 14 }}><Logo size={64} /><span className="auth-word">HuZiT</span></div>
           <h1>Connect. Communicate. Collaborate.</h1>
           <p className="auth-lede">One account across your phone, tablet and desktop. Message, call, share and organise your communities in one place.</p>
           <ul className="auth-features">{FEATURES.map(([i, t, d]) => <li key={t}><span><Icon name={i} size={20} /></span><div><b>{t}</b><small>{d}</small></div></li>)}</ul>
@@ -31,7 +31,7 @@ function Shell({ children, title, sub }: { children: ReactNode; title: string; s
           {sub ? <p className="muted" style={{ marginTop: 4 }}>{sub}</p> : null}
           {children}
         </div>
-        <p className="auth-legal">Wazzupp is an independent messaging service and is not affiliated with any other messaging brand.</p>
+        <p className="auth-legal">HuZiT is an independent messaging service and is not affiliated with any other messaging brand.</p>
       </main>
     </div>
   );
@@ -86,7 +86,7 @@ export function AuthScreen() {
     } finally { setBusy(false); }
   }
 
-  const titles = { login: ['Welcome back', 'Sign in to continue to Wazzupp'], register: ['Create your account', 'It only takes a minute'], forgot: ['Reset your password', 'We will email you a 6-digit code'], reset: ['Choose a new password', 'Enter the code from your email'] } as const;
+  const titles = { login: ['Welcome back', 'Sign in to continue to HuZiT'], register: ['Create your account', 'It only takes a minute'], forgot: ['Reset your password', 'We will email you a 6-digit code'], reset: ['Choose a new password', 'Enter the code from your email'] } as const;
   return (
     <Shell title={titles[mode][0]} sub={titles[mode][1]}>
       <form className="auth-fields" onSubmit={submit} noValidate>

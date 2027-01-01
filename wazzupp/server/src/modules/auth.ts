@@ -18,13 +18,13 @@ const email = z.string().email().max(254).transform((s) => s.toLowerCase());
 const phone = z.string().regex(/^\+[1-9]\d{6,14}$/, 'use international format, e.g. +14155550123');
 const deviceInfo = { deviceName: z.string().min(1).max(80).default('Web browser'), platform: z.enum(['web', 'android', 'ios', 'windows', 'macos', 'linux']).default('web') };
 
-const COMMON = new Set(['password123', '1234567890', 'qwertyuiop', 'wazzupp123', 'password1234', '0123456789']);
+const COMMON = new Set(['password123', '1234567890', 'qwertyuiop', 'wazzupp123', 'huzit12345', 'password1234', '0123456789']);
 
 async function issueCode(userId: string, kind: 'verify_email' | 'verify_phone' | 'reset_password', to: string, channel: 'email' | 'sms', subject: string) {
   const code = numericCode(6);
   await q(`update auth_tokens set used_at = now() where user_id = $1 and kind = $2 and used_at is null`, [userId, kind]);
   await q(`insert into auth_tokens(user_id, kind, token_hash, expires_at) values ($1,$2,$3, now() + interval '15 minutes')`, [userId, kind, sha256(`${userId}:${kind}:${code}`)]);
-  await sendMessage({ userId, channel, to, subject, body: `Your Wazzupp code is ${code}. It expires in 15 minutes. If you did not request it, ignore this message.` });
+  await sendMessage({ userId, channel, to, subject, body: `Your HuZiT code is ${code}. It expires in 15 minutes. If you did not request it, ignore this message.` });
 }
 
 async function consumeCode(userId: string, kind: string, code: string): Promise<boolean> {
@@ -60,11 +60,11 @@ async function newLoginAlert(userId: string, deviceId: string, ip: string, devic
     t.emit([userId], 'security.new_login', { deviceId, deviceName, suspicious });
   });
   const u = await one('select email from users where id = $1', [userId]);
-  if (u?.email) await sendMessage({ userId, channel: 'email', to: u.email, subject: suspicious ? 'New sign-in from an unfamiliar location' : 'New sign-in to Wazzupp', body: `A new device (${deviceName}) signed in to your account. If this was not you, open Settings > Devices and sign it out, then change your password.` });
+  if (u?.email) await sendMessage({ userId, channel: 'email', to: u.email, subject: suspicious ? 'New sign-in from an unfamiliar location' : 'New sign-in to HuZiT', body: `A new device (${deviceName}) signed in to your account. If this was not you, open Settings > Devices and sign it out, then change your password.` });
 }
 
 export function totp(secret: string) {
-  return new OTPAuth.TOTP({ issuer: 'Wazzupp', algorithm: 'SHA1', digits: 6, period: 30, secret: OTPAuth.Secret.fromBase32(secret) });
+  return new OTPAuth.TOTP({ issuer: 'HuZiT', algorithm: 'SHA1', digits: 6, period: 30, secret: OTPAuth.Secret.fromBase32(secret) });
 }
 
 async function checkTotp(userId: string, secretSealed: string, code: string): Promise<boolean> {
@@ -157,7 +157,7 @@ export async function authRoutes(app: FastifyInstance) {
       throw e;
     }
     if (config.adminEmails.includes(body.email ?? '')) await q(`update users set role = 'admin' where id = $1`, [userId]);
-    if (body.email) await issueCode(userId, 'verify_email', body.email, 'email', 'Verify your Wazzupp email');
+    if (body.email) await issueCode(userId, 'verify_email', body.email, 'email', 'Verify your HuZiT email');
     // Phone numbers are stored as an unverified contact detail: sending SMS codes needs a paid provider, so none is sent.
     const sess = await createSession(userId, body, req);
     reply.code(201);
@@ -179,7 +179,7 @@ export async function authRoutes(app: FastifyInstance) {
     const u = await one('select email, phone from users where id = $1', [req.auth.userId]);
     const to = body.kind === 'email' ? u.email : u.phone;
     if (!to) throw badRequest('no_contact_method');
-    await issueCode(req.auth.userId, body.kind === 'email' ? 'verify_email' : 'verify_phone', to, body.kind === 'email' ? 'email' : 'sms', 'Verify your Wazzupp account');
+    await issueCode(req.auth.userId, body.kind === 'email' ? 'verify_email' : 'verify_phone', to, body.kind === 'email' ? 'email' : 'sms', 'Verify your HuZiT account');
     reply.code(204);
   });
 
@@ -232,7 +232,7 @@ export async function authRoutes(app: FastifyInstance) {
     await rateLimit(`forgot-ip:${clientIp(req)}`, 10, 3600);
     await rateLimit(`forgot:${body.email}`, 3, 3600);
     const u = await one(`select id from users where email = $1 and status = 'active'`, [body.email]);
-    if (u) await issueCode(u.id, 'reset_password', body.email, 'email', 'Reset your Wazzupp password');
+    if (u) await issueCode(u.id, 'reset_password', body.email, 'email', 'Reset your HuZiT password');
     reply.code(204); // identical response whether or not the account exists
   });
 

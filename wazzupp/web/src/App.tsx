@@ -5,7 +5,7 @@ import { useStore } from './lib/store.ts';
 import { go, useLayout, useRoute } from './lib/route.ts';
 import { applyAppearance } from './lib/theme.ts';
 import { AuthScreen, VerifyGate } from './screens/Auth.tsx';
-import { BrandBar, ConnBanner, Rail } from './screens/Frame.tsx';
+import { ConnBanner, Rail } from './screens/Frame.tsx';
 import { ChatList } from './screens/ChatList.tsx';
 import { Conversation } from './screens/Conversation.tsx';
 import { CallDetail, CallOverlay, CallsList } from './screens/Calls.tsx';
@@ -64,19 +64,26 @@ function Main() {
     const showMain = hasDetail && !(route.tab === 'status' && route.id === 'new');
     return <div className="app mobile"><ConnBanner />{showMain ? <div className="mobile-main">{main}</div> : left}</div>;
   }
-  if (layout === 'tablet') {
-    return <div className="app tablet"><ConnBanner /><div className="left-pane">{left}</div><main className="main-pane">{main}</main></div>;
-  }
   return (
     <div className={`app desktop tab-${route.tab}`}>
-      <div className="left-dark"><BrandBar /><Rail /><section className="left-col">{left}</section></div>
+      <Rail /><section className="left-col"><ConnBanner />{left}</section>
       <main className="main-pane">{main}</main>
     </div>
   );
 }
 
 function Welcome({ text }: { text?: string }) {
-  return <div className="welcome"><Logo size={120} /><h2>Wazzupp for the web</h2><p>{text ?? 'Select a chat to start messaging. Your conversations stay in sync across all your devices.'}</p><span className="muted"><Icon name="shield" size={14} /> Connect. Communicate. Collaborate.</span></div>;
+  const keep = useStore((s) => s.me?.settings);
+  void keep;
+  return (
+    <div className="welcome">
+      <div className="welcome-art" aria-hidden="true"><div className="laptop"><div className="laptop-screen"><Logo size={92} /></div><div className="laptop-base" /></div></div>
+      <h2>HuZiT Web</h2>
+      <p>{text ?? 'Send and receive messages from any browser, with your chats, calls and updates kept in sync across all your devices.'}</p>
+      <hr />
+      <span className="welcome-note"><Icon name="shield" size={14} /> Connect. Communicate. Collaborate.</span>
+    </div>
+  );
 }
 
 export function App() {
@@ -87,7 +94,7 @@ export function App() {
   const [needVerify, setNeedVerify] = useState(true); // the server says whether verification is required
   useEffect(() => { api.get('/api/auth/config').then((r) => setNeedVerify(r.requireVerification !== false)).catch(() => {}); }, []);
   const unread = useStore((s) => Object.values(s.convs).reduce((n, c) => n + (c.muted || c.archived ? 0 : c.unread), 0));
-  useEffect(() => { document.title = unread ? `(${unread}) Wazzupp` : 'Wazzupp'; }, [unread]);
+  useEffect(() => { document.title = unread ? `(${unread}) HuZiT` : 'HuZiT'; }, [unread]);
   let body;
   if (!booted) body = <div className="splash"><Logo size={96} /><div className="spinner" /></div>;
   else if (!me) body = <AuthScreen />;

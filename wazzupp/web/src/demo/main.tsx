@@ -6,6 +6,7 @@ import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/layout.css';
 import '../styles/screens.css';
+import '../styles/native.css';
 import './demo.css';
 import { App } from '../App.tsx';
 import { authenticate } from '../lib/actions.ts';

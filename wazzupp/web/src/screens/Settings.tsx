@@ -183,7 +183,7 @@ function NotificationsPage() {
   return (
     <Page title="Notifications"><div className="form-narrow">
       <Section title="This device">
-        <Row icon="bell" title="Push notifications" sub={perm === 'granted' ? 'Enabled in this browser' : perm === 'denied' ? 'Blocked in browser settings' : perm === 'unsupported' ? 'Not supported here' : 'Get alerts when Wazzupp is closed'} right={perm !== 'granted' && perm !== 'unsupported' ? <button className="btn btn-soft btn-sm" onClick={async () => { const ok = await enablePush().catch((e) => { toastError(e); return false; }); setPerm(Notification.permission); if (ok) toast('Push notifications enabled'); }}>Enable</button> : undefined} />
+        <Row icon="bell" title="Push notifications" sub={perm === 'granted' ? 'Enabled in this browser' : perm === 'denied' ? 'Blocked in browser settings' : perm === 'unsupported' ? 'Not supported here' : 'Get alerts when HuZiT is closed'} right={perm !== 'granted' && perm !== 'unsupported' ? <button className="btn btn-soft btn-sm" onClick={async () => { const ok = await enablePush().catch((e) => { toastError(e); return false; }); setPerm(Notification.permission); if (ok) toast('Push notifications enabled'); }}>Enable</button> : undefined} />
       </Section>
       <Section title="Alerts">
         <Row title="Message notifications" right={<Toggle checked={n.messages} label="Messages" onChange={(v) => set('messages', v)} />} />
@@ -260,7 +260,7 @@ function DevicesPage() {
 function BackupPage() {
   return <Page title="Backup & recovery"><div className="form-narrow">
     <Section title="Your data"><Row icon="download" title="Export my data" sub="Download your profile, contacts and the messages you sent as JSON" onClick={async () => { try { const r = await fetch('/api/me/export', { headers: { authorization: `Bearer ${(await import('../lib/api.ts')).getToken()}` } }); const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'wazzupp-export.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); } catch (e) { toastError(e); } }} /></Section>
-    <Section title="How your messages are kept"><div className="set-row col muted"><p>Your messages live on the Wazzupp server and sync to every signed-in device. There is no separate device backup to restore: sign in on a new device and your history appears.</p><p>End-to-end encrypted backups are part of the planned E2EE milestone (see docs/SECURITY.md).</p></div></Section>
+    <Section title="How your messages are kept"><div className="set-row col muted"><p>Your messages live on the HuZiT server and sync to every signed-in device. There is no separate device backup to restore: sign in on a new device and your history appears.</p><p>End-to-end encrypted backups are part of the planned E2EE milestone (see docs/SECURITY.md).</p></div></Section>
   </div></Page>;
 }
 function LegalPage() {
@@ -269,7 +269,7 @@ function LegalPage() {
     <h3>What we store</h3><p>Your account details, profile, contacts, messages, media and call logs, so that your chats work across devices. Passwords are hashed with Argon2id and are never readable.</p>
     <h3>What moderators can see</h3><p>Moderators cannot browse conversations. They see only content that a participant reports, plus account metadata.</p>
     <h3>Your choices</h3><p>You can export your data, delete your account, control who sees your profile and status, and turn off read receipts at any time.</p>
-    <h3>Not affiliated</h3><p>Wazzupp is an independent service and is not affiliated with or endorsed by any other messaging product.</p>
+    <h3>Not affiliated</h3><p>HuZiT is an independent service and is not affiliated with or endorsed by any other messaging product.</p>
   </div></Page>;
 }
 void loadContacts;

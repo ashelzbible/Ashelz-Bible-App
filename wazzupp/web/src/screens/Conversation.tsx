@@ -198,11 +198,11 @@ export function Conversation({ id, jumpSeq }: { id: string; jumpSeq?: number }) 
 
   return (
     <div className="conv-wrap">
-      <section className="conv" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }} onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false); }}
+      <section className="conv wallpaper" onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }} onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false); }}
         onDrop={(e) => { e.preventDefault(); setDropping(false); if (e.dataTransfer.files.length) setDropFiles([...e.dataTransfer.files]); }}>
         {header}
         {pinned.length ? <button className="pin-bar" onClick={() => { scrollTo(pinned[pinned.length - 1].id); }}><Icon name="pin" size={16} /><span className="grow"><b>Pinned message{pinned.length > 1 ? ` (${pinned.length})` : ''}</b><span className="truncate" style={{ display: 'block' }}>{pinned[pinned.length - 1].body || pinned[pinned.length - 1].kind}</span></span></button> : null}
-        <div className="thread wallpaper" ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-label="Messages">
+        <div className="thread" ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-label="Messages">
           {thread?.loadingOlder ? <div className="older"><span className="spinner" /></div> : null}
           {!thread?.loaded ? <div className="thread-loading"><div className="spinner" /></div> : null}
           {thread?.loaded && !list.length ? <div className="thread-empty"><Icon name="lock" size={16} /><span>{isGroup ? 'Say hello to the group' : `No messages yet. Say hello to ${title}`}</span></div> : null}

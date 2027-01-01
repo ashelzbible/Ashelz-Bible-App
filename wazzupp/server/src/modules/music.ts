@@ -21,13 +21,13 @@ const MOODS = ['Happy', 'Sad', 'Romantic', 'Calm', 'Energetic', 'Worship', 'Focu
 const GENRES = ['Pop', 'Hip-Hop/Rap', 'Soul/R&B', 'Gospel', 'Rock', 'Afro', 'Dance', 'Classical', 'Jazz', 'Other'];
 
 /**
- * A personal music library for status updates. Wazzupp has no licensed catalogue, so people add their own audio files
+ * A personal music library for status updates. HuZiT has no licensed catalogue, so people add their own audio files
  * (that they have the right to use) and tag them with a mood and genre; those tags drive the Mood and Genre tabs.
  */
 /** Hosts a catalogue track's audio and artwork may come from. Statuses only accept URLs on these. */
-/** Songs shipped with the app (files in web/public/music). Only add music here that Wazzupp has the right to distribute. */
+/** Songs shipped with the app (files in web/public/music). Only add music here that HuZiT has the right to distribute. */
 export const BUILTIN_TRACKS = [
-  { id: 'wz-music-1', title: 'Music 1', artist: 'Wazzupp', album: '', artUrl: null as string | null, previewUrl: '/music/music-1.mp3', durationMs: 22750, license: null as string | null, shareUrl: null as string | null },
+  { id: 'wz-music-1', title: 'Music 1', artist: 'HuZiT', album: '', artUrl: null as string | null, previewUrl: '/music/music-1.mp3', durationMs: 22750, license: null as string | null, shareUrl: null as string | null },
 ];
 export const isBuiltinUrl = (u: string) => BUILTIN_TRACKS.some((t) => t.previewUrl === u);
 

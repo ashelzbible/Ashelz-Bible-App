@@ -7,6 +7,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/layout.css';
 import './styles/screens.css';
+import './styles/native.css';
 import { App } from './App.tsx';
 import { applyStoredAppearance } from './lib/theme.ts';
 

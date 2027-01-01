@@ -1,12 +1,12 @@
 {
-  "name": "Wazzupp",
-  "short_name": "Wazzupp",
+  "name": "HuZiT",
+  "short_name": "HuZiT",
   "description": "Connect. Communicate. Collaborate.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#003B32",
-  "theme_color": "#003B32",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
   "icons": [
     {
       "src": "/icons/logo-192.png",

@@ -6,7 +6,7 @@ css = open(d + 'demo.css').read()
 css = css.replace('url(/wallpaper-light.svg)', 'url(' + uri('web/public/wallpaper-light.svg', 'image/svg+xml') + ')').replace('url(/wallpaper-dark.svg)', 'url(' + uri('web/public/wallpaper-dark.svg', 'image/svg+xml') + ')')
 js = open(d + 'demo.js').read().replace('`/logo.png`', '`' + uri('web/public/icons/logo-192.png', 'image/png') + '`').replace('</script', '<\\/script')
 html = f'''<meta charset="utf-8">
-<title>Wazzupp Demo</title>
+<title>HuZiT Demo</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>{css}</style>

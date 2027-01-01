@@ -82,8 +82,8 @@ export function QrDialog({ onClose }: { onClose: () => void }) {
     <p className="help">Anyone who scans this code, or opens the link, can start a chat with you. It only contains your username.</p></Dialog>;
 }
 export function InviteDialog({ onClose }: { onClose: () => void }) {
-  const me = useStore((s) => s.me!); const link = profileLink(me.username); const text = `Chat with me on Wazzupp: ${link}`;
-  return <Dialog title="Invite a friend" onClose={onClose} footer={<>{typeof navigator.share === 'function' ? <button className="btn btn-outline" onClick={() => navigator.share({ title: 'Wazzupp', text, url: link }).catch(() => {})}>Share…</button> : null}<button className="btn btn-primary" onClick={() => { navigator.clipboard?.writeText(text).then(() => toast('Invite copied'), () => toast(link)); }}>Copy invite</button></>}>
+  const me = useStore((s) => s.me!); const link = profileLink(me.username); const text = `Chat with me on HuZiT: ${link}`;
+  return <Dialog title="Invite a friend" onClose={onClose} footer={<>{typeof navigator.share === 'function' ? <button className="btn btn-outline" onClick={() => navigator.share({ title: 'HuZiT', text, url: link }).catch(() => {})}>Share…</button> : null}<button className="btn btn-primary" onClick={() => { navigator.clipboard?.writeText(text).then(() => toast('Invite copied'), () => toast(link)); }}>Copy invite</button></>}>
     <p>Send this link to a friend. When they open it and sign in or sign up, they can message you straight away.</p><input className="input" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Invite link" /></Dialog>;
 }
 export function UpdatesDialog({ onClose }: { onClose: () => void }) {
@@ -96,7 +96,7 @@ export function UpdatesDialog({ onClose }: { onClose: () => void }) {
     } catch { setState('latest'); }
   }
   return <Dialog title="App updates" onClose={onClose} footer={state === 'ready' ? <button className="btn btn-primary" onClick={() => location.reload()}>Restart to update</button> : <button className="btn btn-primary" onClick={() => void check()} disabled={state === 'checking'}>{state === 'checking' ? 'Checking…' : 'Check for updates'}</button>}>
-    <p><b>Wazzupp {APP_VERSION}</b></p>
+    <p><b>HuZiT {APP_VERSION}</b></p>
     <p className="muted">{state === 'latest' ? 'You’re up to date.' : state === 'ready' ? 'A new version is ready. Restart to use it.' : state === 'unsupported' ? 'Updates are applied automatically whenever you open the app in this browser.' : 'The web app updates itself in the background; check here to update right now.'}</p></Dialog>;
 }
 
@@ -160,7 +160,7 @@ export function StarredPage() {
 export function EventsPage() {
   const [list, setList] = useState<Array<Msg & { chat: { id: string; title: string | null } }> | null>(null);
   useEffect(() => { api.get('/api/events').then((r) => setList(r.events)).catch((e) => { toastError(e); setList([]); }); }, []);
-  const ics = (m: Msg) => { const e = m.meta; const d = new Date(e.startsAt); const f = (x: Date) => x.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Wazzupp//EN', 'BEGIN:VEVENT', `UID:${m.id}@wazzupp`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(d)}`, `DTEND:${f(new Date(d.getTime() + 3600000))}`, `SUMMARY:${String(e.title).replace(/[\r\n]/g, ' ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/calendar' })); a.download = 'event.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+  const ics = (m: Msg) => { const e = m.meta; const d = new Date(e.startsAt); const f = (x: Date) => x.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); const body = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//HuZiT//EN', 'BEGIN:VEVENT', `UID:${m.id}@wazzupp`, `DTSTAMP:${f(new Date())}`, `DTSTART:${f(d)}`, `DTEND:${f(new Date(d.getTime() + 3600000))}`, `SUMMARY:${String(e.title).replace(/[\r\n]/g, ' ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([body], { type: 'text/calendar' })); a.download = 'event.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
   return <Page title="Events"><div className="form-narrow">
     <p className="muted">Events shared in your chats. To plan one, open a chat and choose Attach → Event.</p>
     {!list ? <div className="spinner" /> : list.length ? <ul className="stack-sm">{list.map((m) => { const d = new Date(m.meta.startsAt); return <li key={m.id} className="event-card"><span className="event-date"><b>{d.getDate()}</b><small>{d.toLocaleDateString(undefined, { month: 'short' })}</small></span><span className="grow"><b>{m.meta.title}</b><small className="muted" style={{ display: 'block' }}>{d.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}{m.meta.location ? ` · ${m.meta.location}` : ''} · {m.chat.title ?? 'Chat'}</small></span>
@@ -179,7 +179,7 @@ export function ChatsPage() {
   };
   return <Page title="Chats"><div className="form-narrow">
     <Section title="Look and feel"><Row icon="palette" title="Theme, wallpaper and text size" onClick={() => go('settings/appearance')} /><Row icon="folder" title="Lists" sub="Organise chats into folders" onClick={() => go('settings/folders')} /></Section>
-    <Section title="Chat history"><Row icon="cloud" title="Export my data" sub="Download everything Wazzupp holds about you" onClick={() => go('settings/backup')} /><Row icon="archive" title="Archive all chats" onClick={() => setDlg('archive')} /><Row icon="trash" danger title="Clear all chats" sub="Removes the messages from your view only" onClick={() => setDlg('clear')} /></Section>
+    <Section title="Chat history"><Row icon="cloud" title="Export my data" sub="Download everything HuZiT holds about you" onClick={() => go('settings/backup')} /><Row icon="archive" title="Archive all chats" onClick={() => setDlg('archive')} /><Row icon="trash" danger title="Clear all chats" sub="Removes the messages from your view only" onClick={() => setDlg('clear')} /></Section>
     {dlg ? <Dialog title={dlg === 'archive' ? 'Archive all chats?' : 'Clear all chats?'} onClose={() => setDlg(null)} footer={<><button className="btn btn-ghost" onClick={() => setDlg(null)}>Cancel</button><button className={`btn ${dlg === 'clear' ? 'btn-danger' : 'btn-primary'}`} onClick={() => void run(dlg)}>{dlg === 'archive' ? 'Archive' : 'Clear'}</button></>}><p>{dlg === 'archive' ? 'Your chats move to Archived. New messages bring them back.' : 'All messages are removed from your view on this account. Other people keep their copies.'}</p></Dialog> : null}
   </div></Page>;
 }
@@ -194,12 +194,12 @@ export function AccessibilityPage() {
 }
 export function LanguagePage() {
   const lang = useStore((s) => s.me!.settings.appearance.language);
-  return <Page title="App language"><div className="form-narrow"><p className="muted pad">Choose your preferred language. Wazzupp’s screens are currently in English; your choice is saved to your account and used as translations are added.</p><div className="set-card" role="radiogroup">{LANGS.map(([k, n]) => <button key={k} className="radio-row" role="radio" aria-checked={lang === k} onClick={() => void saveSettings({ appearance: { language: k } })}><span className="grow" style={{ textAlign: 'left' }}><b>{n}</b></span><span className={`radio ${lang === k ? 'on' : ''}`} /></button>)}</div></div></Page>;
+  return <Page title="App language"><div className="form-narrow"><p className="muted pad">Choose your preferred language. HuZiT’s screens are currently in English; your choice is saved to your account and used as translations are added.</p><div className="set-card" role="radiogroup">{LANGS.map(([k, n]) => <button key={k} className="radio-row" role="radio" aria-checked={lang === k} onClick={() => void saveSettings({ appearance: { language: k } })}><span className="grow" style={{ textAlign: 'left' }}><b>{n}</b></span><span className={`radio ${lang === k ? 'on' : ''}`} /></button>)}</div></div></Page>;
 }
 
 export function HelpFeedbackPage() {
   const [kind, setKind] = useState<'feedback' | 'bug' | 'idea'>('feedback'); const [text, setText] = useState(''); const [busy, setBusy] = useState(false);
-  const faq: Array<[string, string]> = [['How do I verify my account?', 'Enter the 6-digit code sent to your email or phone when you register. You can request another code from the verification screen.'], ['Can I use Wazzupp on several devices?', 'Yes. Sign in with the same account on each device; chats, read state and settings stay in sync.'], ['Are my messages end-to-end encrypted?', 'Not yet. Messages are protected in transit and with server-side access control; Wazzupp’s servers can technically read them.'], ['How do status updates work?', 'Updates disappear after 24 hours and are shown only to the audience you choose.']];
+  const faq: Array<[string, string]> = [['How do I verify my account?', 'Enter the 6-digit code sent to your email or phone when you register. You can request another code from the verification screen.'], ['Can I use HuZiT on several devices?', 'Yes. Sign in with the same account on each device; chats, read state and settings stay in sync.'], ['Are my messages end-to-end encrypted?', 'Not yet. Messages are protected in transit and with server-side access control; HuZiT’s servers can technically read them.'], ['How do status updates work?', 'Updates disappear after 24 hours and are shown only to the audience you choose.']];
   return <Page title="Help and feedback"><div className="form-narrow">
     <Section title="Common questions">{faq.map(([q, a]) => <details key={q} className="faq"><summary>{q}</summary><p>{a}</p></details>)}</Section>
     <Section title="Contact us"><div className="pad stack-sm">
